@@ -23,6 +23,7 @@ using Dawnsbury.IO;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
 
+// ReSharper disable InconsistentNaming
 // ReSharper disable UnusedType.Global
 // ReSharper disable UnusedMember.Global
 
@@ -193,7 +194,7 @@ public static class ShieldPatches
             // Guardian caster's name is now blue.
             if (devotedGuardian)
             {
-                bool isCoverShield = shield.HasAnyTraits([ModData.Traits.CoverShield, Trait.TowerShield]);
+                bool isCoverShield = shield.Traits.Contains(ModData.Traits.CoverShield);
                 int bonus = isCoverShield ? 2 : 1;
                 target.AddQEffect(new QEffect(
                     "Devoted Guardian",

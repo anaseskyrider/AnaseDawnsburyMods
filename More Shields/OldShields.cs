@@ -157,16 +157,6 @@ public static class OldShields
                 });
         });
         
-        // Shield Ally
-        // The feat now adds a bonus to hardness that the game can broadly detect.
-        /*AdjustFeatByEnum(Champion.ShieldAllyFeatName, shieldAlly =>
-        {
-            shieldAlly.WithOnCreature(self =>
-            {
-                self.AddQEffect(CommonShieldRules.BonusToShieldHardness(2, "Shield ally"));
-            });
-        });*/
-        
         // Sparkling Targe
         // The subclass now adds a bonus to hardness that the game can broadly detect.
         // The bonus also increases to 3 at level 15.
