@@ -121,7 +121,7 @@ public static class ShieldPatches
             bool devotedGuardian)
         {
             if (CommonShieldRules.GetAC(shield) is not {} acBonus)
-                throw new ArgumentException("Cannot get AC bonus from this item. See CommonShieldRules.GetAC().", nameof(shield));
+                throw new ArgumentException("Cannot get AC bonus from this item. See MoreShields.CommonShieldRules.GetAC().", nameof(shield));
             
             bool shieldBlock = caster.HasEffect(QEffectId.ShieldBlock) || shield.HasTrait(Trait.AlwaysOfferShieldBlock);
             
