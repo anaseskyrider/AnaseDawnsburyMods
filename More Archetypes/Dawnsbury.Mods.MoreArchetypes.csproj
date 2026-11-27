@@ -9,10 +9,9 @@
     <AssetsFolder>$(ProjectName)Assets</AssetsFolder>
   </PropertyGroup>
 
+  <!-- Other Dependencies -->
   <ItemGroup>
-    <Reference Include="Dawnsbury.Mods.MoreShields">
-        <HintPath>..\[Exports]\MoreShields\CustomModsV3\Dawnsbury.Mods.MoreShields.dll</HintPath>
-    </Reference> <!--3538575665-->
+    <ProjectReference Include="..\More Shields\Dawnsbury.Mods.MoreShields.csproj"/>
   </ItemGroup>
   
   <!-- Asset Folders -->
