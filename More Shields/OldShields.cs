@@ -159,7 +159,6 @@ public static class OldShields
         
         // Sparkling Targe
         // The subclass now adds a bonus to hardness that the game can broadly detect.
-        // The bonus also increases to 3 at level 15.
         AdjustFeatByEnum(FeatName.SparklingTarge, targe =>
         {
             targe.OnCreature += (_, self) =>
@@ -167,14 +166,12 @@ public static class OldShields
                 if (self.Level < 15)
                     return;
                 
-                self.AddQEffect(CommonShieldRules.BonusToShieldHardness((_, stuff, _, blocker, _) =>
+                self.AddQEffect(CommonShieldRules.BonusToShieldHardness((Creature _, DamageStuff stuff, Creature _, Creature blocker, Item _) =>
                 {
-                    if (!CommonShieldRules.DoesSparklingTargeShieldBlockApply(stuff.CombatAction, blocker))
+                    if (!Magus.DoesSparklingTargeShieldBlockApply(stuff, blocker))
                         return null;
                     return new Bonus(
-                        // PETR: Bonus is adding the missing higher level +1 from tabletop
-                        1,
-                        /*blocker.Level >= 15 ? 3 : blocker.Level >= 7 ? 2 : 1,*/
+                        blocker.Level >= 15 ? 3 : blocker.Level >= 7 ? 2 : 1,
                         BonusType.Untyped,
                         "Sparkling targe");
                 }));
@@ -436,7 +433,11 @@ public static class OldShields
             shieldAlly.OnCreature = null;
             shieldAlly.WithPermanentQEffect(
                 "Your shields prevent 2 more damage with Shield Block and have 50% more HP.",
-                qfFeat => qfFeat.Id = QEffectId.ShieldAlly);
+                qfFeat =>
+                {
+                    qfFeat.Id = QEffectId.ShieldAlly;
+                    qfFeat.Owner.AddQEffect(CommonShieldRules.BonusToShieldHardness(2, "Shield ally"));
+                });
         });
         
         AdjustFeatByEnum(Champion.AgileShieldGripFeatName, agileGrip =>

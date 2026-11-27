@@ -1087,11 +1087,11 @@ public static class AllRunes
                                     || drThis.DrawnOn is not Item drawnShield)
                                     return;
                                 
-                                qfThis.Owner.AddQEffect(CommonShieldRules.BonusToShieldHardness((_, dEvent, _, _, shield) =>
+                                qfThis.Owner.AddQEffect(CommonShieldRules.BonusToShieldHardness((_, dStuff, _, _, shield) =>
                                         shield == drawnShield
-                                        && dEvent.CombatAction?.Item?.WeaponProperties is not null
-                                        && dEvent.CombatAction.HasTrait(Trait.Ranged)
-                                        && dEvent.CombatAction.Item
+                                        && dStuff.Power?.Item?.WeaponProperties is not null
+                                        && dStuff.Power.HasTrait(Trait.Ranged)
+                                        && dStuff.Power.Item
                                             .DetermineDamageKinds()
                                             .Any(dk => dk.IsPhysical())
                                             ? new Bonus(bonusHardness, BonusType.Status, rune.FullName)

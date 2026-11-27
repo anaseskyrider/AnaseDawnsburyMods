@@ -167,6 +167,8 @@ public static class CommonShieldRules
     
     #region Shield Effects
 
+    #region Hardness
+
     /// <summary>
     /// Adds an invisible QEffect which doesn't expire that adds the listed amount of bonus hardness to Shield Block reaction events.
     /// </summary>
@@ -175,7 +177,7 @@ public static class CommonShieldRules
     /// <param name="type">(Default: untyped) The bonus type.</param>
     public static QEffect BonusToShieldHardness(int bonus, string bonusSource, BonusType type = BonusType.Untyped)
     {
-        return BonusToShieldHardness((_,_,_,_,_) =>
+        return BonusToShieldHardness((_, _, _, _, _) =>
             new Bonus(bonus, type, bonusSource));
     }
 
@@ -183,7 +185,7 @@ public static class CommonShieldRules
     /// Adds an invisible QEffect which doesn't expire that adds a Bonus to hardness to Shield Block reaction events.
     /// </summary>
     /// <param name="shouldApply">A lambda function which takes in the ATTACKER, the DAMAGESTUFF, the TARGET of the damage, and the one BLOCKING it. It returns the bonus to apply to the shield block event.</param>
-    public static QEffect BonusToShieldHardness(Func<Creature,DamageEvent,Creature,Creature,Item,Bonus?> shouldApply)
+    public static QEffect BonusToShieldHardness(Func<Creature,DamageStuff,Creature,Creature,Item,Bonus?> shouldApply)
     {
         return new QEffect()
         {
@@ -196,14 +198,14 @@ public static class CommonShieldRules
     /// Gets the total bonuses to hardness for Shield Block events.
     /// </summary>
     /// <param name="attacker"></param>
-    /// <param name="dEvent"></param>
+    /// <param name="dStuff"></param>
     /// <param name="target"></param>
     /// <param name="blocker"></param>
     /// <param name="shield"></param>
     /// <returns></returns>
     public static int GetShieldBlockHardnessBonuses(
         Creature attacker,
-        DamageEvent dEvent,
+        DamageStuff dStuff,
         Creature target,
         Creature blocker,
         Item shield)
@@ -211,12 +213,14 @@ public static class CommonShieldRules
         List<Bonus?> bonuses = [];
         foreach (QEffect qf in blocker.QEffects.Where(qf => qf.Id == ModData.QEffectIds.BonusToHardness))
         {
-            if (qf.Tag is Func<Creature, DamageEvent, Creature, Creature, Item, Bonus?> bonusToHardness)
-                bonuses.Add(bonusToHardness.Invoke(attacker, dEvent, target, blocker, shield));
+            if (qf.Tag is Func<Creature, DamageStuff, Creature, Creature, Item, Bonus?> bonusToHardness)
+                bonuses.Add(bonusToHardness.Invoke(attacker, dStuff, target, blocker, shield));
         }
 
         return Bonus.Sum(bonuses, false).BonusTotal;
     }
+
+    #endregion
 
     /// <summary>
     /// Creates a combat log entry for damage applied to a shield.
@@ -378,24 +382,6 @@ public static class CommonShieldRules
     #endregion
 
     #region Shield Abilities
-
-    /// <summary>
-    /// Whether the BLOCKING CREATURE can block this DAMAGE EVENT.
-    /// </summary>
-    public static bool DoesShieldBlockApply(Creature blocker, DamageEvent dEvent)
-    {
-        DamageStuff dStuff = new DamageStuff(
-            dEvent.TotalResolvedDamage,
-            dEvent.CombatAction,
-            dEvent.KindedDamages.First().DamageKind);
-        
-        return (dStuff.Kind.IsPhysical()
-                && dStuff.Power != null
-                && dStuff.Power.HasTrait(Trait.Attack)
-                && dStuff.Power.ActionId != ActionId.Trip)
-               || blocker.QEffects.Any(qff =>
-                   qff.YourShieldBlockWorksAlsoAgainst?.Invoke(qff, dEvent) ?? false);
-    }
 
     /// <summary>
     /// Does the Reflexive Shield feat apply to this action.

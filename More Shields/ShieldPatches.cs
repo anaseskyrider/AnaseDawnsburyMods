@@ -226,6 +226,36 @@ public static class ShieldPatches
         }
     }
     
+    /// <summary>Hardness is now calculated using QEffect bonuses.</summary>
+    [HarmonyPatch(typeof(Fighter), nameof(Fighter.ShieldBlockAmount))]
+    internal static class PatchShieldBlockAmount
+    {
+        internal static bool Prefix(
+            Item shield,
+            DamageStuff damageStuff,
+            Creature blockingCreature,
+            ref int __result)
+        {
+            // Don't overwrite the function if you can't get the attacker
+            if (damageStuff.Power is not { } power)
+                return true;
+
+            Creature attacker = power.Owner;
+            Creature? target = power.ChosenTargets.GetAllTargetCreatures().FirstOrDefault();
+
+            // Don't overwrite the function if you can't get the target
+            if (target is null)
+                return true;
+            
+            __result = Math.Min(
+                shield.Hardness + CommonShieldRules.GetShieldBlockHardnessBonuses(attacker, damageStuff, target, blockingCreature, shield),
+                damageStuff.Amount);
+            
+            // Overwrite the function.
+            return false;
+        }
+    }
+    
     /// <summary>The Shield Block reaction now keys into an executed CombatAction, with prettier UI prompting and stat block displays.</summary>
     [HarmonyPatch(typeof(Fighter), nameof(Fighter.ShieldBlockYouAreDealtDamageReaction))]
     internal static class PatchShieldBlockDamageReaction
@@ -382,13 +412,12 @@ public static class ShieldPatches
                              new KindedDamage(DiceFormula.FromText("1"), dk))
                          .ToList() is { Count: > 0 } kinds
                          // Deals physical damage or is an alternative kind you can block
-                         && CommonShieldRules.DoesShieldBlockApply(
+                         && Fighter.ShieldBlockApplicable(new DamageEvent(
+                             action,
                              defender,
-                             new DamageEvent(
-                                 action,
-                                 defender,
-                                 action.CheckResult,
-                                 kinds.ToArray())))
+                             action.CheckResult,
+                             kinds.ToArray()),
+                             defender) is not null)
                     question += "? {i}(You will still be hit but you'll be able to Shield Block.){/i}";
                 else
                     return false;
