@@ -1,11 +1,9 @@
 using System.Runtime.CompilerServices;
-using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb;
 using Dawnsbury.Core.CombatActions;
 using Dawnsbury.Core.Coroutines.Options;
-using Dawnsbury.Core.Coroutines.Options.Reactive;
 using Dawnsbury.Core.Creatures;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
@@ -14,8 +12,6 @@ using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Targeting;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
-using Dawnsbury.Core.Roller;
-using Dawnsbury.Display.Text;
 using Dawnsbury.IO;
 using Microsoft.Xna.Framework;
 
@@ -222,6 +218,8 @@ public static class CommonShieldRules
 
     #endregion
 
+    #region Logging
+
     /// <summary>
     /// Creates a combat log entry for damage applied to a shield.
     /// </summary>
@@ -331,6 +329,8 @@ public static class CommonShieldRules
         // Do not apply effect as that's handled by the item itself
         // immediately after this in a StateCheck.
     }
+
+    #endregion
 
     /// <summary>
     /// A broken shield cannot be raised nor used for Shield Block.
