@@ -19,6 +19,7 @@ using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
 using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
+using Dawnsbury.Core.StatBlocks.Monsters.L15;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.IO;
 using Dawnsbury.Modding;
@@ -43,6 +44,8 @@ public static class Slayer
         
         foreach (Feat ft in CreateFeats())
             ModManager.AddFeat(ft);
+        
+        LoadMirrorEntity();
     }
     
     public static IEnumerable<Feat> CreateFeats()
@@ -623,6 +626,17 @@ public static class Slayer
                 values.GrantFeat(ModData.FeatNames.SlayersArsenal);
             });
         yield return slayerClass;
+    }
+
+    public static void LoadMirrorEntity()
+    {
+        MirrorEntity.RegisterClassTemplate(
+            ModData.Traits.Slayer,
+            MirrorEntity.MirrorEntityBaseStatblock.Fighter,
+            cr =>
+            {
+                
+            });
     }
     
     public static CombatAction MarkQuarryAction(Creature slayer, bool isGroup = false)
