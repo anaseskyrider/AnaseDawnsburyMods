@@ -136,7 +136,6 @@ public static class ClassFeats
                         .WithActionCost(1)
                         .WithExtraTrait(0, ModData.ModTrait)
                         .WithExtraTrait(Trait.Flourish)
-                        .WithExtraTrait(Trait.ProvokesAfterActionCompletion)
                         .WithDescription(StrikeRules.CreateBasicStrikeDescription4(
                                 strikeMods,
                                 additionalSuccessText: "Trace a Rune onto the target."))
