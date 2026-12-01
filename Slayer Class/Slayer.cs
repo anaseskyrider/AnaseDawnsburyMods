@@ -786,8 +786,8 @@ public static class Slayer
     public static QEffect OnTheHunt(Creature slayer)
     {
         QEffect onTheHunt = QEffect.Quickened(ca =>
-                ca.ActionId is ActionId.Step or ActionId.Stride or ActionId.StepByStepStride ||
-                ca.HasTrait(ModData.Traits.Relentless))
+                ca.ActionId is ActionId.Step or ActionId.Stride or ActionId.StepByStepStride
+                || ca.HasTrait(ModData.Traits.Relentless))
             .WithExpirationAtEndOfSourcesNextTurn(slayer, true);
         onTheHunt.DoNotShowUpOverhead = true;
         onTheHunt.Description =

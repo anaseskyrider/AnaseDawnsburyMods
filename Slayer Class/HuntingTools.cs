@@ -1017,12 +1017,14 @@ public static class HuntingTools
             spike.ProsaicName = "hunting spike (" + spike.BaseItemName.ToStringOrTechnical().ToLower() + ")";
             spike.Illustration = ModData.Illustrations.HuntingSpike;
             spike.Price = 0;
-            spike.Traits.Add(Trait.EncounterEphemeral);
-            spike.Traits.Add(Trait.HandEphemeral);
+            spike
+                .WithExtraTrait(ModData.Traits.HuntingSpike)
+                .WithExtraTrait(Trait.EncounterEphemeral)
+                .WithExtraTrait(Trait.HandEphemeral);
             if (consecration is not null)
-                spike.Traits.Add(consecration.Value);
+                spike.WithExtraTrait(consecration.Value);
             if (material is not null)
-                spike.Traits.Add(material.Value);
+                spike.WithExtraTrait(material.Value);
             spike.WeaponProperties!.ItemBonus = slayer.Level switch
             {
                 >= 16 => 3,

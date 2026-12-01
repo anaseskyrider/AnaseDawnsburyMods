@@ -577,6 +577,11 @@ public static class ModData
         /// This trait is for the feats which represent your choice of a rune for your bloodseeking blade's specialized arsenal feature.
         /// </summary>
         public static readonly Trait BloodseekingBladePropertyRune = ModManager.RegisterTrait("BloodseekingBladePropertyRune", new TraitProperties("BloodseekingBladePropertyRune", false));
+
+        /// <summary>
+        /// This weapon, such as a dagger or a shortsword, is a Hunting Spike.
+        /// </summary>
+        public static readonly Trait HuntingSpike = ModManager.RegisterTrait("HuntingSpike", new TraitProperties("Hunting Spike", true));
         
         /// <summary>
         /// This trait is for the feats which represent your choice of the holy or unholy traits for your consecrated panoply.
