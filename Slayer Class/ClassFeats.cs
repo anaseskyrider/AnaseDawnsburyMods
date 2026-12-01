@@ -884,97 +884,97 @@ public static class ClassFeats
                 """,
                 [Trait.Flourish, ModData.Traits.Slayer])
             .WithActionCost(1)
-            .WithPermanentQEffect(
-                null,
-                qfFeat =>
+            .WithPermanentQEffect(qfFeat =>
+            {
+                qfFeat.AddToOffenseBlock = qfThis =>
+                    qfThis.Name!.WithTag("b") + $" [flourish] (After reducing a creature to 0 HP this turn) Gain {(qfThis.Owner.Level / 2).WithColor("Blue")} temp HP, and Interact to swap or reload a weapon.";
+                qfFeat.AfterYouDealDamage = async (self, action, target) =>
                 {
-                    qfFeat.AfterYouDealDamage = async (self, action, target) =>
-                    {
-                        if (target.HP > 0)
-                            return;
-                        qfFeat.UsedThisTurn = true;
-                    };
-                    qfFeat.ProvideContextualAction = qfThis =>
-                    {
-                        if (!qfThis.UsedThisTurn
-                            || qfThis.Owner.Battle.CreatureControllingInitiative != qfThis.Owner)
-                            return null;
+                    if (target.HP > 0)
+                        return;
+                    qfFeat.UsedThisTurn = true;
+                };
+                qfFeat.ProvideContextualAction = qfThis =>
+                {
+                    if (!qfThis.UsedThisTurn
+                        || qfThis.Owner.Battle.CreatureControllingInitiative != qfThis.Owner)
+                        return null;
 
-                        int tempGain = qfThis.Owner.Level / 2;
+                    int tempGain = qfThis.Owner.Level / 2;
 
-                        CombatAction ff = new CombatAction(
-                                qfThis.Owner,
-                                new SideBySideIllustration(
-                                    IllustrationName.Swipe,
-                                    IllustrationName.Heal),
-                                "Final Flourish",
-                                [ModData.ModTrait, Trait.Flourish, ModData.Traits.Slayer],
-                                null!,
-                                Target.Self())
-                            .WithDescription(
-                                "With a showy flourish, you flick blood off your blade or rearm your weapon, invigorating yourself.",
-                                $$"""
-                                {b}Requirements{/b} You reduced a creature to 0 Hit Points this turn.
+                    CombatAction ff = new CombatAction(
+                            qfThis.Owner,
+                            new SideBySideIllustration(
+                                IllustrationName.Swipe,
+                                IllustrationName.Heal),
+                            "Final Flourish",
+                            [ModData.ModTrait, Trait.Flourish, ModData.Traits.Slayer],
+                            null!,
+                            Target.Self())
+                        .WithDescription(
+                            "With a showy flourish, you flick blood off your blade or rearm your weapon, invigorating yourself.",
+                            $$"""
+                            {b}Requirements{/b} You reduced a creature to 0 Hit Points this turn.
 
-                                You gain {Blue}{{tempGain}}{/Blue} temporary Hit Points. You can Interact to swap weapons or reload a weapon you're wielding.
-                                """)
-                            .WithEffectOnSelf(async (action, self) =>
-                            {
-                                self.GainTemporaryHP(tempGain);
-                                
-                                // Work-around for the added restriction on Replace actions that precalculates the action cost.
-                                QEffect tempFix = new QEffect() { Name = "TEMPORARY", Id = QEffectId.Valet };
-                                self.AddQEffect(tempFix);
-                                
-                                Possibilities poss = Possibilities
-                                    .Create(self)
-                                    // Keep only reloads and the inventory
-                                    .FilterAnyPossibility2(poss =>
-                                    {
-                                        if (poss is ActionPossibility { CombatAction.ActionId: ActionId.Reload })
-                                            return true;
-                                        if (poss is SubmenuPossibility { } menu)
-                                        {
-                                            if (menu.Caption is "Both hands" or "Left hand"
-                                                && self.HeldItems.Count != 0
-                                                && self.HeldItems[0].HasTrait(Trait.Weapon))
-                                                return true;
-                                            if (menu.Caption is "Right hand"
-                                                && self.HeldItems.Count > 1
-                                                && self.HeldItems[1].HasTrait(Trait.Weapon))
-                                                return true;
-                                        }
-                                        return false;
-                                    })
-                                    // Keep only reloads and swaps
-                                    .Filter(ap =>
-                                        (ap.CombatAction.Item?.HasTrait(Trait.Weapon) ?? false)
-                                        && ap.CombatAction.ActionId is ActionId.Reload or ActionId.ReplaceItemInHand);
-                                poss.CannotPass = false;
-                                poss.Sections.Add(new PossibilitySection("Pass")
+                            You gain {Blue}{{tempGain}}{/Blue} temporary Hit Points. You can Interact to swap weapons or reload a weapon you're wielding.
+                            """)
+                        .WithEffectOnSelf(async (action, self) =>
+                        {
+                            self.GainTemporaryHP(tempGain);
+                            
+                            // Work-around for the added restriction on Replace actions that precalculates the action cost.
+                            QEffect tempFix = new QEffect() { Name = "TEMPORARY", Id = QEffectId.Valet };
+                            self.AddQEffect(tempFix);
+                            
+                            Possibilities poss = Possibilities
+                                .Create(self)
+                                // Keep only reloads and the inventory
+                                .FilterAnyPossibility2(poss =>
                                 {
-                                    Possibilities = [new ActionPossibility(CombatAction.CreatePass(self, null))]
-                                });
-            
-                                Creature? active = self.Battle.ActiveCreature;
-                                self.Battle.ActiveCreature = self;
-                                self.Possibilities = poss;
-            
-                                List<Option> actions = await self.Battle.GameLoop.CreateActions(
-                                    self,
-                                    poss,
-                                    null);
-                                self.Battle.GameLoopCallback.AfterActiveCreaturePossibilitiesRegenerated();
-                                await self.Battle.GameLoop.OfferOptions(self, actions, true);
-            
-                                self.Battle.ActiveCreature = active;
-                                
-                                tempFix.ExpiresAt = ExpirationCondition.Immediately;
+                                    if (poss is ActionPossibility { CombatAction.ActionId: ActionId.Reload })
+                                        return true;
+                                    if (poss is SubmenuPossibility { } menu)
+                                    {
+                                        if (menu.Caption is "Both hands" or "Left hand"
+                                            && self.HeldItems.Count != 0
+                                            && self.HeldItems[0].HasTrait(Trait.Weapon))
+                                            return true;
+                                        if (menu.Caption is "Right hand"
+                                            && self.HeldItems.Count > 1
+                                            && self.HeldItems[1].HasTrait(Trait.Weapon))
+                                            return true;
+                                    }
+                                    return false;
+                                })
+                                // Keep only reloads and swaps
+                                .Filter(ap =>
+                                    (ap.CombatAction.Item?.HasTrait(Trait.Weapon) ?? false)
+                                    && ap.CombatAction.ActionId is ActionId.Reload or ActionId.ReplaceItemInHand);
+                            poss.CannotPass = false;
+                            poss.Sections.Add(new PossibilitySection("Pass")
+                            {
+                                Possibilities = [new ActionPossibility(CombatAction.CreatePass(self, null))]
                             });
+        
+                            Creature? active = self.Battle.ActiveCreature;
+                            self.Battle.ActiveCreature = self;
+                            self.Possibilities = poss;
+        
+                            List<Option> actions = await self.Battle.GameLoop.CreateActions(
+                                self,
+                                poss,
+                                null);
+                            self.Battle.GameLoopCallback.AfterActiveCreaturePossibilitiesRegenerated();
+                            await self.Battle.GameLoop.OfferOptions(self, actions, true);
+        
+                            self.Battle.ActiveCreature = active;
+                            
+                            tempFix.ExpiresAt = ExpirationCondition.Immediately;
+                        });
 
-                        return new ActionPossibility(ff);
-                    };
-                });
+                    return new ActionPossibility(ff);
+                };
+            });
         
         // Relentless Counterstrike
         
