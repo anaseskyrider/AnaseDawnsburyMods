@@ -1647,7 +1647,7 @@ public static class ClassFeats
                         {
                             ca.WithDescription(StrikeRules.CreateBasicStrikeDescription4(
                                 ca.StrikeModifiers,
-                                additionalSuccessText: $"You also deal 1d{item.WeaponProperties!.DamageDieSize} persistent bleed damage. While bleeding or until the start of your next turn, the target gains weakness 3 to physical damage."));
+                                additionalSuccessText: $"You also deal {damageDice} persistent bleed damage. While bleeding or until the start of your next turn, the target gains weakness 3 to physical damage."));
                         });
 
                     return gouge;

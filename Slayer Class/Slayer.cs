@@ -642,7 +642,7 @@ public static class Slayer
             {
                 // Attributes
                 // Enhance STR and INT.
-                // For balance, add a CON penalty since WIS is their more iconic defense, and CHA.
+                // For balance, add a CON penalty since WIS is their more iconic defense, and lower their CHA.
                 cr.Abilities.Strength++;
                 cr.Abilities.Intelligence++;
                 cr.Abilities.Constitution--;
@@ -742,7 +742,7 @@ public static class Slayer
                 cr.AddQEffect(new QEffect()
                 {
                     AddToOffenseBlock = qfThis =>
-                        $"{{b}}Hunting Spike {{icon:Action}}{{/b}} [manipulate, relentless] If you have a free hand, draw and Strike with one of your {qfThis.AdditionalUnarmedStrike?.Name}s.",
+                        $"{{b}}Hunting Spike {{icon:Action}}{{/b}} [manipulate, {ModData.Tooltips.Relentless("relentless")}] If you have a free hand, draw and Strike with one of your {qfThis.AdditionalUnarmedStrike?.Name}s.",
                     AdditionalUnarmedStrike = Items.CreateHuntingSpike(cr, ItemName.Dagger, UnholyTrait.Unholy)
                         .WithModificationRune(ItemName.WeaponPotencyRunestone2)
                         .WithModificationRune(ItemName.GreaterStrikingRunestone)
