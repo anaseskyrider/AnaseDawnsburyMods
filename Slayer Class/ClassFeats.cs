@@ -206,6 +206,7 @@ public static class ClassFeats
                         }
                     };
                 })
+            .WithPrerequisiteSignatureTool(ToolId.ConsecratedPanoply, true)
             .WithInappropriateBecauseOfBadInventory((values, inventory) =>
                 FeatInventoryRequirements.RequiresOne(
                     inventory,
@@ -351,9 +352,7 @@ public static class ClassFeats
                 // "SlayerClass.HuntingTool.PairedBloodseeker"
                 ModData.FeatNames.PairedBloodseeker = feat.FeatName;
             })
-            .WithPrerequisite(
-                values => HuntingToolsTag.GetTool(values, ToolId.BloodseekingBlade) is not null,
-                "You must know the bloodseeking blade signature tool.")
+            .WithPrerequisiteSignatureTool(ToolId.BloodseekingBlade, false)
             .WithInappropriateBecauseOfBadInventory((_, inventory) => FeatInventoryRequirements.RequiresOne(
                 inventory,
                 item =>
@@ -371,9 +370,7 @@ public static class ClassFeats
                 Your bloodseeking blade signature tool can be an advanced weapon, in addition to simple or martial, and you treat any advanced weapon you've designated as your signature tool as if it were a martial weapon for the purposes of proficiency.
                 """,
                 [ModData.Traits.Slayer])
-            .WithPrerequisite(
-                values => HuntingToolsTag.GetTool(values, ToolId.BloodseekingBlade) is not null,
-                "You must know the bloodseeking blade signature tool.")
+            .WithPrerequisiteSignatureTool(ToolId.BloodseekingBlade, false)
             .WithOnSheet(values =>
             {
                 values.Proficiencies.Autoupgrade(
@@ -862,9 +859,7 @@ public static class ClassFeats
                 // clubs, darts, or shortswords.
                 $"When you use {{b}}Hunting Spike {{icon:Action}}{{/b}}, you can draw and Strike with spikes that function as {ItemName.Club.ToLink("clubs")} or {ItemName.Shortsword.ToLink("shortswords")}, rather than {ItemName.Dagger.ToLink("daggers")}.",
                 [ModData.Traits.Slayer])
-            .WithPrerequisite(
-                values => HuntingToolsTag.GetTool(values, ToolId.ConsecratedPanoply) is not null,
-                "You must know the consecrated panoply signature tool.")
+            .WithPrerequisiteSignatureTool(ToolId.ConsecratedPanoply, false)
             .WithPermanentQEffect(
                 "Your hunting spikes can also be clubs or shortswords.",
                 _ => {});
@@ -1219,8 +1214,8 @@ public static class ClassFeats
                 // "SlayerClass.HuntingTool.SpellSlates"
                 ModData.FeatNames.SpellSlates = feat.FeatName;
             })
-            .WithPrerequisite(values =>
-                values.HasFeat(ModData.FeatNames.SlayersTricks),
+            .WithPrerequisite(
+                ModData.FeatNames.SlayersTricks,
                 "Slayer's Tricks");
         
         // Wall of Will
@@ -1836,6 +1831,30 @@ public static class ClassFeats
         // Unbound Hunt
 
         #endregion
+    }
+
+    private static TrueFeat WithPrerequisiteSignatureTool(this TrueFeat feat, ToolId id, bool visualOnly)
+    {
+        if (!visualOnly)
+            feat.WithPrerequisite(
+                values => HuntingToolsTag.GetTool(values, id) is not null,
+                $"You must know the {id.GetNameFromToolId().ToLower()} signature tool.");
+        feat.WithPrerequisiteFeatName(HuntingTools.AllTools
+            .First(tool => tool.Id == id)
+            .FeatName);
+        return feat;
+    }
+
+    private static Feat WithPrerequisiteSignatureTool(this Feat feat, ToolId id, bool visualOnly)
+    {
+        if (!visualOnly)
+            feat.WithPrerequisite(
+                values => HuntingToolsTag.GetTool(values, id) is not null,
+                $"You must know the {id.GetNameFromToolId().ToLower()} signature tool.");
+        feat.WithPrerequisiteFeatName(HuntingTools.AllTools
+            .First(tool => tool.Id == id)
+            .FeatName);
+        return feat;
     }
 
     public static bool IsSlayerSpell(CombatAction action)
