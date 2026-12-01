@@ -1,3 +1,4 @@
+using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.CharacterBuilder;
@@ -13,18 +14,22 @@ using Dawnsbury.Core.Coroutines.Requests;
 using Dawnsbury.Core.Creatures;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
+using Dawnsbury.Core.Mechanics.Damage;
 using Dawnsbury.Core.Mechanics.Enumerations;
+using Dawnsbury.Core.Mechanics.Rules;
 using Dawnsbury.Core.Mechanics.Targeting;
 using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
 using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
+using Dawnsbury.Core.Roller;
 using Dawnsbury.Core.StatBlocks.Monsters.L15;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.IO;
 using Dawnsbury.Modding;
 using Dawnsbury.Mods.LoresAndWeaknesses;
 using Microsoft.Xna.Framework;
+using SpiritDamage;
 
 namespace Dawnsbury.Mods.SlayerClass;
 
@@ -635,7 +640,125 @@ public static class Slayer
             MirrorEntity.MirrorEntityBaseStatblock.Fighter,
             cr =>
             {
+                // Attributes
+                // Enhance STR and INT.
+                // For balance, add a CON penalty since WIS is their more iconic defense, and CHA.
+                cr.Abilities.Strength++;
+                cr.Abilities.Intelligence++;
+                cr.Abilities.Constitution--;
+                cr.Abilities.Charisma--;
                 
+                // Skills
+                cr.Skills.Set(Skill.Society, 25);
+                cr.Skills.Set(MonsterLore.Skill, 25);
+                
+                // Equipment
+                // Replace greatsword with a battleaxe.
+                // Keep other hand free.
+                cr.HeldItems.Clear();
+                cr.AddHeldItem(Items.CreateNew(ItemName.BattleAxe)
+                    .WithModificationRune(ItemName.WeaponPotencyRunestone2)
+                    .WithModificationRune(ItemName.GreaterStrikingRunestone)
+                    .WithModificationRune(ItemName.CorrosiveRunestoneGreater)
+                    .WithModificationRune(ItemName.WoundingRunestone));
+                
+                // Features
+                // 1. On the Hunt
+                cr.AddQEffect(new QEffect(
+                    "On the Hunt {icon:Reaction}",
+                    "At the start of combat, you become permanently {r}quickened{/r}. You have an extra action each turn. It can only be used to Step, Stride, or use an action with the relentless trait.")
+                {
+                    StartOfCombat = async qfThis =>
+                    {
+                        qfThis.Owner.AddQEffect(
+                            OnTheHunt(qfThis.Owner)
+                                .WithExpirationNever()
+                                .WithName("Quickened (On the Hunt)")
+                                .With(qf => qf.Description +=
+                                    "\n\nThis lasts for the rest of the encounter."));
+                        
+                        qfThis.Owner.Overhead(
+                            "On the Hunt {icon:Reaction}",
+                            Color.Black,
+                            $"{qfThis.Owner} goes {{b}}On the Hunt {{icon:Reaction}}{{/b}}.");
+                        
+                        qfThis.Owner.Actions.UseUpReaction();
+
+                        Sfxs.Play(ModData.SfxNames.OnTheHunt);
+                    }
+                });
+                // 2. Reinforced Strikes
+                // (Encapsulates various effects from trophies, features, quarry, etc.)
+                /*cr.AddQEffect(new QEffect(
+                    "Reinforced Strikes",
+                    "Your Strikes deal an additional 1d4 spirit damage.")
+                {
+                    AddExtraKindedDamageOnStrike = (_, _) =>
+                        new KindedDamage(
+                            DiceFormula.FromText("1d4", "Reinforced strikes"),
+                            SpiritDamage.DamageSpirit.Spirit)
+                });*/
+                // 3. Honed Strike
+                cr.AddQEffect(new QEffect()
+                {
+                    AddToOffenseBlock = _ =>
+                        $"{{b}}Honed Strike {{icon:TwoActions}}{{/b}} [concentrate, {ModData.Tooltips.Relentless("relentless")}] Strike with a +2 circumstance bonus and ignore the Concealed condition.",
+                    ProvideStrikeModifierIncludingForThrownStrike = (item, thrown) =>
+                    {
+                        CombatAction honedStrike = StrikeRules.CreateStrike(
+                                cr,
+                                item,
+                                thrown || item.HasTrait(Trait.Ranged)
+                                    ? RangeKind.Ranged
+                                    : RangeKind.Melee,
+                                -1,
+                                thrown,
+                                new StrikeModifiers()
+                                {
+                                    AdditionalBonusesToAttackRoll =
+                                    [
+                                        new Bonus(2, BonusType.Circumstance, "Honed strike")
+                                    ],
+                                    AdditionalTraits = [Trait.Concentrate, ModData.Traits.Relentless],
+                                    HuntersAim = true,
+                                })
+                            .WithStrikeNameAndIllustrationChange(
+                                "Honed Strike",
+                                IllustrationName.TargetSheet,
+                                thrown)
+                            .WithActionCost(2)
+                            .With(ca =>
+                            {
+                                ca.Description = StrikeRules.CreateBasicStrikeDescription2(ca.StrikeModifiers,
+                                    "You gain a +2 circumstance bonus to the attack roll and ignore your target's Concealed condition (but not the Hidden condition).");
+                                ca.ShortDescription += ", and ignore the Concealed condition";
+                                ca.Traits = new Traits([ModData.ModTrait, ..ca.Traits.ToList()], ca);
+                            });
+
+                        return honedStrike;
+                    }
+                });
+                // 4. Hunting Spike
+                cr.AddQEffect(new QEffect()
+                {
+                    AddToOffenseBlock = qfThis =>
+                        $"{{b}}Hunting Spike {{icon:Action}}{{/b}} [manipulate, relentless] If you have a free hand, draw and Strike with one of your {qfThis.AdditionalUnarmedStrike?.Name}s.",
+                    AdditionalUnarmedStrike = Items.CreateHuntingSpike(cr, ItemName.Dagger, UnholyTrait.Unholy)
+                        .WithModificationRune(ItemName.WeaponPotencyRunestone2)
+                        .WithModificationRune(ItemName.GreaterStrikingRunestone)
+                        .WithModificationRune(ItemName.UnholyRunestone)
+                        .WithModificationRune(ItemName.WoundingRunestone),
+                    AdjustStrikeAction = (qfThis, action) =>
+                    {
+                        if (!action.HasTrait(Trait.Strike)
+                            || action.Item?.HasTrait(ModData.Traits.HuntingSpike) != true)
+                            return;
+                        action.WithExtraTrait(Trait.Manipulate);
+                        action.WithExtraTrait(ModData.Traits.Relentless);
+                    }
+                });
+
+                // Class feats (4-5)
             });
     }
     
