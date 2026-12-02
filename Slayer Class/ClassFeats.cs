@@ -15,6 +15,7 @@ using Dawnsbury.Core.Coroutines.Options;
 using Dawnsbury.Core.Coroutines.Options.Reactive;
 using Dawnsbury.Core.Creatures;
 using Dawnsbury.Core.Creatures.Parts;
+using Dawnsbury.Core.Intelligence;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
 using Dawnsbury.Core.Mechanics.Enumerations;
@@ -746,7 +747,7 @@ public static class ClassFeats
                                 IllustrationName.DeflectCriticalHit,
                                 IllustrationName.Shortsword),
                             "Blood for Blood",
-                            [ModData.ModTrait, Trait.Flourish, ModData.Traits.Slayer, Trait.Basic],
+                            [ModData.ModTrait, Trait.Flourish, ModData.Traits.Slayer],
                             null!,
                             Target.Self())
                         .WithDescription(
@@ -776,6 +777,16 @@ public static class ClassFeats
                             {
                                 action.RevertRequested = true;
                             }
+                        })
+                        .WithGoodness((tar, a, _) =>
+                        {
+                            if (a.TemporaryHP >= levelTemp)
+                                return AIConstants.BASICALLY_NEVER;
+                            if (a.PrimaryWeaponIncludingRanged is not { } weapon)
+                                return AIConstants.NEVER;
+                            return 
+                                (a.CreateStrike(weapon).TrueDamageFormula?.ExpectedValueMinimumOne ?? 1)
+                                + levelTemp;
                         });
 
                     return new ActionPossibility(bloodReply);

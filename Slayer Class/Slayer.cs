@@ -12,6 +12,7 @@ using Dawnsbury.Core.Coroutines.Options;
 using Dawnsbury.Core.Coroutines.Options.Reactive;
 using Dawnsbury.Core.Coroutines.Requests;
 using Dawnsbury.Core.Creatures;
+using Dawnsbury.Core.Intelligence;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
 using Dawnsbury.Core.Mechanics.Damage;
@@ -659,8 +660,8 @@ public static class Slayer
                 cr.AddHeldItem(Items.CreateNew(ItemName.BattleAxe)
                     .WithModificationRune(ItemName.WeaponPotencyRunestone2)
                     .WithModificationRune(ItemName.GreaterStrikingRunestone)
-                    .WithModificationRune(ItemName.CorrosiveRunestoneGreater)
-                    .WithModificationRune(ItemName.WoundingRunestone));
+                    .WithModificationRune(ItemName.FlamingRunestoneGreater)
+                    .WithModificationRune(ItemName.FrostRunestoneGreater));
                 
                 // Features
                 // 1. On the Hunt
@@ -687,18 +688,7 @@ public static class Slayer
                         Sfxs.Play(ModData.SfxNames.OnTheHunt);
                     }
                 });
-                // 2. Reinforced Strikes
-                // (Encapsulates various effects from trophies, features, quarry, etc.)
-                /*cr.AddQEffect(new QEffect(
-                    "Reinforced Strikes",
-                    "Your Strikes deal an additional 1d4 spirit damage.")
-                {
-                    AddExtraKindedDamageOnStrike = (_, _) =>
-                        new KindedDamage(
-                            DiceFormula.FromText("1d4", "Reinforced strikes"),
-                            SpiritDamage.DamageSpirit.Spirit)
-                });*/
-                // 3. Honed Strike
+                // 2. Honed Strike
                 cr.AddQEffect(new QEffect()
                 {
                     AddToOffenseBlock = _ =>
@@ -738,9 +728,15 @@ public static class Slayer
                         return honedStrike;
                     }
                 });
-                // 4. Hunting Spike
+                // 3. Hunting Spike
+                // BUG: Not valuing Hunting Spike enough. Not sure if goodness isn't working well.
                 cr.AddQEffect(new QEffect()
                 {
+                    AddToDefenseBlock = _ =>
+                        "{b}Consecrated Panoply.{/b} You have a +1 status bonus to saves vs magic.",
+                    BonusToDefenses = (_, action, def) =>
+                        action?.CountsAsMagical is true && def.IsSavingThrow()
+                            ? new Bonus(1, BonusType.Status, "Consecrated panoply") : null,
                     AddToOffenseBlock = qfThis =>
                         $"{{b}}Hunting Spike {{icon:Action}}{{/b}} [manipulate, {ModData.Tooltips.Relentless("relentless")}] If you have a free hand, draw and Strike with one of your {qfThis.AdditionalUnarmedStrike?.Name}s.",
                     AdditionalUnarmedStrike = Items.CreateHuntingSpike(cr, ItemName.Dagger, UnholyTrait.Unholy)
@@ -755,10 +751,93 @@ public static class Slayer
                             return;
                         action.WithExtraTrait(Trait.Manipulate);
                         action.WithExtraTrait(ModData.Traits.Relentless);
+                        action.WithAdjustTarget<CreatureTarget>(crTar => crTar
+                            .WithAdditionalConditionOnTargetCreature(new FreeHandTargetingRequirement()));
+                        // Include bleed damage evaluation.
+                        // Goal is for the AI to prefer to make an agile -4 Strike
+                        // to apply Bleed, over a direct -5 Strike.
+                        var oldGoodness = (action.Target as CreatureTarget)!.CreatureGoodness;
+                        action.WithGoodnessAgainstEnemy((tar, a, d) =>
+                        {
+                            return
+                                oldGoodness(tar, a, d)
+                                + (d.QEffects.Any(qf =>
+                                    qf.Id is QEffectId.PersistentDamage
+                                    && qf.GetPersistentDamageKind() is DamageKind.Bleed)
+                                    ? 0f
+                                    // Uses d6 average across 2 turns of taking damage.
+                                    : (2 * 3.5f));
+                        });
                     }
+                });
+                // 4. Automatic Recall Weakness
+                cr.AddQEffect(new QEffect()
+                {
+                    ProvideMainAction = qfThis =>
+                        (ActionPossibility)RecallWeakness
+                            .CreateRecallWeaknessAction(qfThis.Owner)
+                            .With(ca =>
+                            {
+                                ca.WithFullRename("Fast Recall Weakness");
+                                ca.Traits = new Traits([..ca.Traits.Where(t => t is not Trait.Basic)], ca);
+                            })
+                            .WithActionCost(0)
+                            .WithShortDescription(
+                                "(Once per round) Choose an enemy and make a check (usually Society) against a standard DC for their level, imposing a -1 circumstance penalty to their next saving throw on a success (-2 on a critical success).")
+                            .WithAdjustTarget<CreatureTarget>(crTar => crTar
+                                .WithAdditionalConditionOnTargetCreature((_, _) =>
+                                    qfThis.UsedThisTurn
+                                        ? Usability.NotUsable("used this turn")
+                                        : Usability.Usable))
+                            .WithEffectOnChosenTargets(async (caster, chosen) =>
+                                qfThis.UsedThisTurn = true)
+                            .WithGoodnessAgainstEnemy((tar, a, d) =>
+                            {
+                                var spec = tar.OwnerAction.ActiveRollSpecification!;
+                                var bonus = spec.TaggedDetermineBonus
+                                    .CalculatedNumberProducer(tar.OwnerAction, a, d)
+                                    .TotalNumber;
+                                var def = spec.TaggedDetermineDC
+                                    .CalculatedNumberProducer(tar.OwnerAction, a, d)
+                                    //.BonusNumberForAI;
+                                    .TotalNumber;
+                                /*return action.Owner.AI.DealDamageWithAttack(action, bonus, def, defender, action.Owner.AiLevelMinimum1);*/
+                                return ((21 - (def - bonus)) / 20f) * a.AiLevelMinimum1;
+                            }),
+                    /*AddToOffenseBlock = _ =>
+                        "{b}Fast Recall {icon:FreeAction}{/b} [concentrate] (Once per round) Choose an enemy and make a check (usually Society) against a standard DC for their level, imposing a -1 circumstance penalty to their next saving throw on a success (-2 on a critical success).",*/
+                    /*ModifyActionPossibility = (qfThis, action) =>
+                    {
+                        if (action.ActionId == RecallWeakness.RWActionId)
+                            action.WithActionCost(0);
+                    },*/
+                    // Encourage AI goodness of Recall Weakness
+                    /*AdditionalGoodness = (qfThis, action, defender) =>
+                    {
+                        if (action.ActionId != RecallWeakness.RWActionId)
+                            return 0;
+                        if (action.Owner.Actions.ActionHistoryThisTurn.Any(ca =>
+                                ca.ActionId == RecallWeakness.RWActionId)
+                            || defender.HasEffect(RecallWeakness.RecallWeaknessEffect))
+                            return AIConstants.BASICALLY_NEVER;
+                        var spec = action.ActiveRollSpecification!;
+                        var bonus = spec.TaggedDetermineBonus
+                            .CalculatedNumberProducer(action, action.Owner, defender)
+                            .TotalNumber;
+                        var def = spec.TaggedDetermineDC
+                            .CalculatedNumberProducer(action, action.Owner, defender)
+                            //.BonusNumberForAI;
+                            .TotalNumber;
+                        /*return action.Owner.AI.DealDamageWithAttack(action, bonus, def, defender, action.Owner.AiLevelMinimum1);#1#
+                        return ((21 - (def - bonus)) / 20f) * action.Owner.AiLevelMinimum1;
+                    },*/
                 });
 
                 // Class feats (4-5)
+                // 1. Blood for Blood
+                cr.WithFeat(ModData.FeatNames.BloodForBlood);
+                // 2. Open Wound
+                cr.WithFeat(ModData.FeatNames.OpenWound);
             });
     }
     
