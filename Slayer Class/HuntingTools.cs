@@ -805,7 +805,7 @@ public static class HuntingTools
                 "You become trained in heavy armor, and its proficiency increases when your proficiency with medium armor does. You can designate a suit of armor as your warded mail when you Reinforce your Arsenal, gaining the following benefits.",
                 "{b}Fortified Plate{/b} While wearing this signature tool, you gain resistance to physical damage dealt by your quarry equal to 2 + the value of the armor's potency rune.",
                 "You also gain resistance equal to 1 + half your level to one of the trophy’s damage types, chosen when you Reinforce your Arsenal.",
-                $"{{b}}Armored Shelter {{icon:Action}}{{/b}} ({ModData.Tooltips.Relentless("relentless")}) {{b}}Requirements{{/b}} You are wearing your warded mail; {{b}}Effect{{/b}} You position your armor to better protect you. You gain a +2 circumstance bonus to your AC and to Reflex saves against area effects until the end of your next turn or until you move from your current space or use an attack action, whichever comes first.",
+                $"{{b}}Armored Shelter {{icon:Action}}{{/b}} ({ModData.Tooltips.Relentless("relentless")}) {{b}}Requirements{{/b}} You are wearing your warded mail; {{b}}Effect{{/b}} You position your armor to better protect you. You gain a +2 circumstance bonus to your AC as well as Reflex saves against area effects until the end of your next turn or until you move from your current space or use an attack action, whichever comes first.",
                 "You gain access to the {tooltip:armoreffect}armor specialization effects{/} of this signature tool, and the initial benefit grants resistance to all damage dealt by your quarry.")
             .WithOnSheet(values =>
             {
@@ -908,7 +908,7 @@ public static class HuntingTools
                                 """
                                 {i}You position your armor to better protect you.{/i}
 
-                                You gain a +2 circumstance bonus to your AC and to Reflex saves against area effects until the end of your next turn or until you move from your current space or use an attack action, whichever comes first.
+                                You gain a +2 circumstance bonus to your AC as well as Reflex saves against area effects until the end of your next turn or until you move from your current space or use an attack action, whichever comes first.
                                 """,
                                 Target.Self())
                             .WithActionId(ModData.ActionIds.ArmoredShelter)
@@ -918,7 +918,7 @@ public static class HuntingTools
                             {
                                 QEffect shelter = new QEffect(
                                         "Armored Shelter",
-                                        "You have a +2 circumstance bonus to your AC and to Reflex saves against area effects. Ends early if you move from your current space or use an attack action.",
+                                        "You have a +2 circumstance bonus to your AC as well as Reflex saves against area effects.\n\nEnds early if you move from your current space or use an attack action.\n",
                                         ExpirationCondition.Never,
                                         self2,
                                         ModData.Illustrations.WardedMail)
