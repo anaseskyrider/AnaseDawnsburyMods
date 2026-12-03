@@ -401,7 +401,7 @@ public static class MartialArtist
             .WithPrerequisite(
                 values =>
                     values.HasFeat(FeatName.Monk)
-                    || values.AllFeats.Any(ft => ft.FeatName.ToStringOrTechnical() == "FlurryOfBlows"),
+                    || values.HasFeat(FeatName.MonksFlurry),
                 "You must have the Flurry of Blows feature.")
             .WithPrerequisite(
                 ModData.FeatNames.StumblingStance,

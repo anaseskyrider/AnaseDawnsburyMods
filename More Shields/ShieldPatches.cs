@@ -23,6 +23,7 @@ using Dawnsbury.IO;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
 
+// ReSharper disable InconsistentNaming
 // ReSharper disable UnusedType.Global
 // ReSharper disable UnusedMember.Global
 
@@ -120,7 +121,7 @@ public static class ShieldPatches
             bool devotedGuardian)
         {
             if (CommonShieldRules.GetAC(shield) is not {} acBonus)
-                throw new ArgumentException("Cannot get AC bonus from this item. See CommonShieldRules.GetAC().", nameof(shield));
+                throw new ArgumentException("Cannot get AC bonus from this item. See MoreShields.CommonShieldRules.GetAC().", nameof(shield));
             
             bool shieldBlock = caster.HasEffect(QEffectId.ShieldBlock) || shield.HasTrait(Trait.AlwaysOfferShieldBlock);
             
@@ -193,7 +194,7 @@ public static class ShieldPatches
             // Guardian caster's name is now blue.
             if (devotedGuardian)
             {
-                bool isCoverShield = shield.HasAnyTraits([ModData.Traits.CoverShield, Trait.TowerShield]);
+                bool isCoverShield = shield.Traits.Contains(ModData.Traits.CoverShield);
                 int bonus = isCoverShield ? 2 : 1;
                 target.AddQEffect(new QEffect(
                     "Devoted Guardian",
@@ -225,81 +226,97 @@ public static class ShieldPatches
         }
     }
     
+    /// <summary>Hardness is now calculated using QEffect bonuses.</summary>
+    [HarmonyPatch(typeof(Fighter), nameof(Fighter.ShieldBlockAmount))]
+    internal static class PatchShieldBlockAmount
+    {
+        internal static bool Prefix(
+            Item shield,
+            DamageStuff damageStuff,
+            Creature blockingCreature,
+            ref int __result)
+        {
+            // Don't overwrite the function if you can't get the attacker
+            if (damageStuff.Power is not { } power)
+                return true;
+
+            Creature attacker = power.Owner;
+            Creature? target = power.ChosenTargets.GetAllTargetCreatures().FirstOrDefault();
+
+            // Don't overwrite the function if you can't get the target
+            if (target is null)
+                return true;
+            
+            __result = Math.Min(
+                shield.Hardness + CommonShieldRules.GetShieldBlockHardnessBonuses(attacker, damageStuff, target, blockingCreature, shield),
+                damageStuff.Amount);
+            
+            // Overwrite the function.
+            return false;
+        }
+    }
+    
     /// <summary>The Shield Block reaction now keys into an executed CombatAction, with prettier UI prompting and stat block displays.</summary>
     [HarmonyPatch(typeof(Fighter), nameof(Fighter.ShieldBlockYouAreDealtDamageReaction))]
     internal static class PatchShieldBlockDamageReaction
     {
-        internal static void Postfix(
+        internal static bool Prefix(
             DamageEvent damageEvent,
             Creature targetedCreature,
             Creature blockingCreature,
             Item shield,
             ref ReactionOptions? __result)
         {
-            if (__result?.FirstOrDefault() is not { } block)
-                return;
+            // From when this was `void Postfix()`
+            /*if (__result?.FirstOrDefault() is not { } block)
+                return;*/
             
-            string preventWhat;
-            int preventHowMuch;
-            if (block.EffectSummary?.Contains("all") ?? false)
+            __result = null;
+
+            if (Fighter.ShieldBlockApplicable(damageEvent, blockingCreature) is { } damageStuff)
             {
-                preventWhat = "{b}all{/b}";
-                preventHowMuch = damageEvent.TotalResolvedDamage;
-            }
-            else
-            {
-                // Get bonus hardness from modded content and add it on top
-                int bonus = CommonShieldRules.GetShieldBlockHardnessBonuses(
-                    damageEvent.Source,
+                int preventHowMuch = Fighter.ShieldBlockAmount(shield, damageStuff, blockingCreature);
+
+                CombatAction shieldAction = CommonShieldRules.ShieldBlockAction(
                     damageEvent,
                     targetedCreature,
                     blockingCreature,
-                    shield);
-                string prevent = block.EffectSummary?
-                    .Replace("Prevent ", "")
-                    .Replace("{b}", "")
-                    .Replace("{/b}", "")
-                    .Replace(" of this damage.", "") ?? "0";
-                preventHowMuch = int.TryParse(prevent, out int result) ? (result + bonus) : 0;
-                preventWhat = S.AllOrNumber(preventHowMuch, damageEvent.TotalResolvedDamage);
+                    shield,
+                    shield.Hardness,
+                    preventHowMuch);
+
+                if (shieldAction.CanBeginToUse(blockingCreature))
+                {
+                    string preventWhat = S.AllOrNumber(preventHowMuch, damageEvent.TotalResolvedDamage);
+                    
+                    // If Targe response, then add in a note about triggering Targe's benefits.
+                    string whatDamage =
+                        Magus.DoesSparklingTargeShieldBlockApply(damageStuff, blockingCreature)
+                            ? "{Blue}magical{/Blue} damage"
+                            : "damage";
+
+                    int? remainingHP = shield.GetShieldProperties()?.HP;
+                    int remainingDmg = Math.Max(0, damageEvent.TotalResolvedDamage - preventHowMuch);
+                    bool willBreak = remainingHP - remainingDmg <= 0;
+                    string? hpString =
+                        remainingHP is not null
+                        && !preventWhat.Contains("all")
+                        && !PlayerProfile.Instance.IsBooleanOptionEnabled(
+                            ModData.BooleanOptions.ShieldsDontTakeDamage)
+                            ? $" {{i}}(Shield takes {$"{remainingDmg} damage".WithColor(willBreak ? "Red" : null).WithTag(willBreak ? "b" : null)} of {remainingHP} HP){{/i}}"
+                            : null;
+
+                    // Replace with a combat action display instead, for UEX.
+                    ReactionOption reaction = ReactionOption.WrapFullcast(
+                        shieldAction,
+                        $"{shield.Illustration.IllustrationAsIconString} Prevent {preventWhat} of this {whatDamage}.{hpString}");
+
+                    __result = reaction;
+                }
             }
 
-            CombatAction displayReaction = CommonShieldRules.ShieldBlockAction(
-                damageEvent,
-                targetedCreature,
-                blockingCreature,
-                shield,
-                shield.Hardness,
-                preventHowMuch);
-            
-            if (!displayReaction.CanBeginToUse(blockingCreature))
-            {
-                __result = null;
-                return;
-            }
-            
-            // If Targe response, then add in a note about triggering Targe's benefits.
-            string whatDamage = CommonShieldRules.DoesSparklingTargeShieldBlockApply(damageEvent.CombatAction, blockingCreature)
-                ? "{Blue}magical{/Blue} damage"
-                : "damage";
-
-            int? remainingHP = shield.GetShieldProperties()?.HP;
-            int remainingDmg = Math.Max(0, damageEvent.TotalResolvedDamage - preventHowMuch);
-            bool willBreak = remainingHP - remainingDmg <= 0;
-            string? hpString =
-                remainingHP is not null
-                && !preventWhat.Contains("all")
-                && !PlayerProfile.Instance.IsBooleanOptionEnabled(
-                    ModData.BooleanOptions.ShieldsDontTakeDamage)
-                    ? $" {{i}}(Shield takes {$"{remainingDmg} damage".WithColor(willBreak ? "Red" : null).WithTag(willBreak ? "b" : null)} of {remainingHP} HP){{/i}}"
-                    : null;
-
-            // Replace with a combat action display instead, for UEX.
-            ReactionOption reaction = ReactionOption.WrapFullcast(
-                    displayReaction,
-                    $"{shield.Illustration.IllustrationAsIconString} Prevent {preventWhat} of this {whatDamage}.{hpString}");
-            
-            __result = reaction;
+            // Always overwrite the function
+            return false;
         }
     }
 
@@ -381,13 +398,12 @@ public static class ShieldPatches
                              new KindedDamage(DiceFormula.FromText("1"), dk))
                          .ToList() is { Count: > 0 } kinds
                          // Deals physical damage or is an alternative kind you can block
-                         && CommonShieldRules.DoesShieldBlockApply(
+                         && Fighter.ShieldBlockApplicable(new DamageEvent(
+                             action,
                              defender,
-                             new DamageEvent(
-                                 action,
-                                 defender,
-                                 action.CheckResult,
-                                 kinds.ToArray())))
+                             action.CheckResult,
+                             kinds.ToArray()),
+                             defender) is not null)
                     question += "? {i}(You will still be hit but you'll be able to Shield Block.){/i}";
                 else
                     return false;

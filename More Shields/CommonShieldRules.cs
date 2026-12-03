@@ -1,11 +1,9 @@
 using System.Runtime.CompilerServices;
-using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb;
 using Dawnsbury.Core.CombatActions;
 using Dawnsbury.Core.Coroutines.Options;
-using Dawnsbury.Core.Coroutines.Options.Reactive;
 using Dawnsbury.Core.Creatures;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
@@ -14,8 +12,6 @@ using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Targeting;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
-using Dawnsbury.Core.Roller;
-using Dawnsbury.Display.Text;
 using Dawnsbury.IO;
 using Microsoft.Xna.Framework;
 
@@ -167,6 +163,8 @@ public static class CommonShieldRules
     
     #region Shield Effects
 
+    #region Hardness
+
     /// <summary>
     /// Adds an invisible QEffect which doesn't expire that adds the listed amount of bonus hardness to Shield Block reaction events.
     /// </summary>
@@ -175,7 +173,7 @@ public static class CommonShieldRules
     /// <param name="type">(Default: untyped) The bonus type.</param>
     public static QEffect BonusToShieldHardness(int bonus, string bonusSource, BonusType type = BonusType.Untyped)
     {
-        return BonusToShieldHardness((_,_,_,_,_) =>
+        return BonusToShieldHardness((_, _, _, _, _) =>
             new Bonus(bonus, type, bonusSource));
     }
 
@@ -183,7 +181,7 @@ public static class CommonShieldRules
     /// Adds an invisible QEffect which doesn't expire that adds a Bonus to hardness to Shield Block reaction events.
     /// </summary>
     /// <param name="shouldApply">A lambda function which takes in the ATTACKER, the DAMAGESTUFF, the TARGET of the damage, and the one BLOCKING it. It returns the bonus to apply to the shield block event.</param>
-    public static QEffect BonusToShieldHardness(Func<Creature,DamageEvent,Creature,Creature,Item,Bonus?> shouldApply)
+    public static QEffect BonusToShieldHardness(Func<Creature,DamageStuff,Creature,Creature,Item,Bonus?> shouldApply)
     {
         return new QEffect()
         {
@@ -196,14 +194,14 @@ public static class CommonShieldRules
     /// Gets the total bonuses to hardness for Shield Block events.
     /// </summary>
     /// <param name="attacker"></param>
-    /// <param name="dEvent"></param>
+    /// <param name="dStuff"></param>
     /// <param name="target"></param>
     /// <param name="blocker"></param>
     /// <param name="shield"></param>
     /// <returns></returns>
     public static int GetShieldBlockHardnessBonuses(
         Creature attacker,
-        DamageEvent dEvent,
+        DamageStuff dStuff,
         Creature target,
         Creature blocker,
         Item shield)
@@ -211,12 +209,16 @@ public static class CommonShieldRules
         List<Bonus?> bonuses = [];
         foreach (QEffect qf in blocker.QEffects.Where(qf => qf.Id == ModData.QEffectIds.BonusToHardness))
         {
-            if (qf.Tag is Func<Creature, DamageEvent, Creature, Creature, Item, Bonus?> bonusToHardness)
-                bonuses.Add(bonusToHardness.Invoke(attacker, dEvent, target, blocker, shield));
+            if (qf.Tag is Func<Creature, DamageStuff, Creature, Creature, Item, Bonus?> bonusToHardness)
+                bonuses.Add(bonusToHardness.Invoke(attacker, dStuff, target, blocker, shield));
         }
 
         return Bonus.Sum(bonuses, false).BonusTotal;
     }
+
+    #endregion
+
+    #region Logging
 
     /// <summary>
     /// Creates a combat log entry for damage applied to a shield.
@@ -328,6 +330,8 @@ public static class CommonShieldRules
         // immediately after this in a StateCheck.
     }
 
+    #endregion
+
     /// <summary>
     /// A broken shield cannot be raised nor used for Shield Block.
     /// </summary>
@@ -378,24 +382,6 @@ public static class CommonShieldRules
     #endregion
 
     #region Shield Abilities
-
-    /// <summary>
-    /// Whether the BLOCKING CREATURE can block this DAMAGE EVENT.
-    /// </summary>
-    public static bool DoesShieldBlockApply(Creature blocker, DamageEvent dEvent)
-    {
-        DamageStuff dStuff = new DamageStuff(
-            dEvent.TotalResolvedDamage,
-            dEvent.CombatAction,
-            dEvent.KindedDamages.First().DamageKind);
-        
-        return (dStuff.Kind.IsPhysical()
-                && dStuff.Power != null
-                && dStuff.Power.HasTrait(Trait.Attack)
-                && dStuff.Power.ActionId != ActionId.Trip)
-               || blocker.QEffects.Any(qff =>
-                   qff.YourShieldBlockWorksAlsoAgainst?.Invoke(qff, dEvent) ?? false);
-    }
 
     /// <summary>
     /// Does the Reflexive Shield feat apply to this action.
@@ -459,72 +445,6 @@ public static class CommonShieldRules
 
     // These functions relate to using Shield Block.
     #region Shield Block
-    
-    /// <summary>
-    /// This functions as <see cref="Fighter.ShieldBlockYouAreDealtDamageReaction"/>, except it no longer checks for stuff like whether damage is physical, and contains visual several enhancements. It uses a ReactionOption associated with a CombatAction for more detailed tooltip information.
-    /// </summary>
-    /// <param name="adjustReaction">If this Shield Block reaction is special in any meaningful way, adjust it here.</param>
-    public static ReactionOptions ShieldBlockYouAreDealtDamageReaction2(
-        // ReSharper disable once InvalidXmlDocComment
-        DamageEvent damageEvent,
-        // ReSharper disable once InvalidXmlDocComment
-        Creature targetedCreature,
-        // ReSharper disable once InvalidXmlDocComment
-        Creature blockingCreature,
-        // ReSharper disable once InvalidXmlDocComment
-        Item shield,
-        Action<ReactionOption>? adjustReaction = null)
-    {
-        DamageStuff damageStuff = new DamageStuff(
-            damageEvent.TotalResolvedDamage,
-            damageEvent.CombatAction,
-            damageEvent.KindedDamages.First().DamageKind);
-
-        int hardness = shield.Hardness + CommonShieldRules.GetShieldBlockHardnessBonuses(damageEvent.Source, damageEvent, targetedCreature, blockingCreature, shield);
-        int preventHowMuch = Math.Min(hardness, damageStuff.Amount);
-
-        CombatAction displayReaction = ShieldBlockAction(damageEvent, targetedCreature, blockingCreature, shield, hardness, preventHowMuch);
-
-        // Commented out because I'm not currently using this function anyway.
-        /*if (!displayReaction.CanBeginToUse(blockingCreature))
-            return null;*/
-        
-        string whatDamage = DoesSparklingTargeShieldBlockApply(damageStuff.Power, blockingCreature)
-            ? "{Blue}magical{/Blue} damage"
-            : "damage";
-
-        ReactionOption reaction = ReactionOption.CreateFromCombatActionCustom(
-                displayReaction,
-                $"{shield.Illustration.IllustrationAsIconString} Prevent {S.AllOrNumber(preventHowMuch, damageStuff.Amount)} of this {whatDamage}.",
-                async () =>
-                {
-                    // Adds an impact sound
-                    Sfxs.Play(ModData.SfxNames.ShieldBlockWoodenImpact);
-
-                    foreach (QEffect qf in blockingCreature.QEffects.ToList())
-                        await qf.WhenYouUseShieldBlock.InvokeIfNotNull(qf, damageEvent.Source, targetedCreature,
-                            preventHowMuch);
-
-                    // Touched up overhead:
-                    // - add reaction symbol to overhead
-                    // - add CombatAction-like description
-                    blockingCreature.Overhead(
-                        "Shield Block {icon:Reaction}", // Don't include the item name
-                        Color.White,
-                        $"{blockingCreature} uses {{b}}Shield Block{{/b}} {{icon:Reaction}} to mitigate {{b}}{preventHowMuch}{{/b}} damage.",
-                        displayReaction.Name + " {icon:Reaction}",
-                        displayReaction.Description,
-                        displayReaction.Traits);
-
-                    damageEvent.ReduceBy(preventHowMuch, "Shield block");
-                    shield.GetShieldProperties()?.HP -= damageEvent.TotalResolvedDamage;
-                })
-            .WithTraits(Trait.ShieldBlock)
-            .WithIsReaction();
-        adjustReaction?.Invoke(reaction);
-        
-        return reaction;
-    }
 
     /// <summary>
     /// Creates a Shield Block combat action used for display purposes only. The optional parameters let you specify the effects of a specific event.
