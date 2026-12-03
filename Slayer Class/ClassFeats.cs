@@ -1581,10 +1581,11 @@ public static class ClassFeats
                             item,
                             RangeKind.Melee,
                             -1)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Gouging Strike",
                             IllustrationName.BloodVendetta,
-                            false)
+                            false,
+                            item)
                         .WithExtraTrait(Trait.Flourish)
                         .WithExtraTrait(0, ModData.Traits.Slayer)
                         .WithAdjustTarget<CreatureTarget>(tar => tar

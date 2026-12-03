@@ -1406,10 +1406,11 @@ public static class HuntingTools
                                         HuntersAim = true,
                                     })
                                 //.WithIllustration(ModData.Illustrations.BloodseekingBlade)
-                                .WithStrikeNameAndIllustrationChange(
+                                .WithStrikeNameAndIllustrationChange2(
                                     "Honed Strike",
                                     IllustrationName.TargetSheet,
-                                    thrown)
+                                    thrown,
+                                    item)
                                 .WithActionCost(2)
                                 .With(ca =>
                                 {
