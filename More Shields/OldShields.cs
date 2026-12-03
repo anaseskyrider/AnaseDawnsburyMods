@@ -565,31 +565,65 @@ public static class OldShields
             if (!item.HasTrait(Trait.Shield))
                 return item;
 
-            // Cache the original state check so that this can be added on top.
-            var cached = item.StateCheckWhenWielded;
-            
-            // Add a new state check.
-            item.StateCheckWhenWielded = (cr, shield) =>
+            if (item.HasTrait(Trait.Worn))
             {
-                // Call the original
-                cached?.Invoke(cr, shield);
+                var cached = item.OnCreatureWhenWorn;
+                item.OnCreatureWhenWorn = (shield, cr) =>
+                {
+                    // Call the original
+                    cached?.Invoke(shield, cr);
+                    
+                    cr.AddQEffect(new QEffect()
+                    {
+                        StateCheck = qfThis =>
+                        {
+                            // Add the HP-tracking properties
+                            // (this is a TryAdd underneath)
+                            shield.AddShieldProperties(GetShieldMaxHP(shield));
+                            CommonShieldRules.ShieldProperties? shieldProps = shield.GetShieldProperties();
 
-                // Add the HP-tracking properties
-                // (this is a TryAdd underneath)
-                shield.AddShieldProperties(GetShieldMaxHP(shield));
-                CommonShieldRules.ShieldProperties? shieldProps = shield.GetShieldProperties();
-                
-                // If successfully created, apply Shield Ally.
-                shieldProps?.IsShieldAlly = cr.HasEffect(QEffectId.ShieldAlly);
+                            // If successfully created, apply Shield Ally.
+                            shieldProps?.IsShieldAlly = cr.HasEffect(QEffectId.ShieldAlly);
 
-                // If successfully created, and broken,
-                if (shieldProps?.HP is <= 0
-                    // and this feature isn't disabled,
-                    && !PlayerProfile.Instance.IsBooleanOptionEnabled(
-                        ModData.BooleanOptions.ShieldsDontTakeDamage))
-                    // Apply broken effect
-                    cr.AddQEffect(CommonShieldRules.BrokenShield(shield));
-            };
+                            // If successfully created, and broken,
+                            if (shieldProps?.HP is <= 0
+                                // and this feature isn't disabled,
+                                && !PlayerProfile.Instance.IsBooleanOptionEnabled(
+                                    ModData.BooleanOptions.ShieldsDontTakeDamage))
+                                // Apply broken effect
+                                cr.AddQEffect(CommonShieldRules.BrokenShield(shield));
+                        }
+                    });
+                };
+            }
+            else
+            {
+                // Cache the original state check so that this can be added on top.
+                var cached = item.StateCheckWhenWielded;
+
+                // Add a new state check.
+                item.StateCheckWhenWielded = (cr, shield) =>
+                {
+                    // Call the original
+                    cached?.Invoke(cr, shield);
+
+                    // Add the HP-tracking properties
+                    // (this is a TryAdd underneath)
+                    shield.AddShieldProperties(GetShieldMaxHP(shield));
+                    CommonShieldRules.ShieldProperties? shieldProps = shield.GetShieldProperties();
+
+                    // If successfully created, apply Shield Ally.
+                    shieldProps?.IsShieldAlly = cr.HasEffect(QEffectId.ShieldAlly);
+
+                    // If successfully created, and broken,
+                    if (shieldProps?.HP is <= 0
+                        // and this feature isn't disabled,
+                        && !PlayerProfile.Instance.IsBooleanOptionEnabled(
+                            ModData.BooleanOptions.ShieldsDontTakeDamage))
+                        // Apply broken effect
+                        cr.AddQEffect(CommonShieldRules.BrokenShield(shield));
+                };
+            }
 
             return item;
         });
