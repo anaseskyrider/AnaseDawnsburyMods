@@ -897,7 +897,9 @@ public static class HuntingTools
                         if (section.PossibilitySectionId != PossibilitySectionId.ItemActions
                             || qfThis.Owner.Armor.Item is not { } armor
                             || armor != iMail
-                            || qfThis.Owner.HasEffect(ModData.QEffectIds.ArmoredShelter))
+                            || (qfThis.Owner.FindQEffect(ModData.QEffectIds.ArmoredShelter)
+                                is {} shelterQf 
+                                && shelterQf.CannotExpireThisTurn))
                             return null;
                             
                         return (ActionPossibility) new CombatAction(
@@ -923,6 +925,7 @@ public static class HuntingTools
                                         self2,
                                         ModData.Illustrations.WardedMail)
                                     {
+                                        Key = "ArmoredShelter",
                                         Tag = self2.Space.TopLeftTile,
                                         Id = ModData.QEffectIds.ArmoredShelter,
                                         BonusToDefenses = (_, action, def) =>
