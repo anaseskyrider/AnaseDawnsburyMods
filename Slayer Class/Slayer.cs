@@ -857,22 +857,31 @@ public static class Slayer
         {
             Id = ModData.QEffectIds.MarkedQuarry,
             Traits = doNotClaimTrophy ? [ModData.Traits.DoNotClaimTrophy] : [],
-            // TODO: Grant trophies upon win, not upon kill, so that backing out or failing does not grant a trophy.
-            // QEffect.EndOfCombat supplies a bool that says whether you won or not
+            Tag = new List<Item>(),
             WhenCreatureDiesAtStateCheckAsync = async qfThis =>
             {
                 if (qfThis.Traits.Contains(ModData.Traits.DoNotClaimTrophy))
                     return;
                 Item newTrophy = Trophies.CreateTrophy(qfThis.Owner);
-                slayer.Battle.Encounter.Rewards.Add(newTrophy);
-                slayer.Battle.CampaignState?.CommonLoot.Add(newTrophy);
                 slayer.Battle.Log(
-                    "Trophy claimed from {Blue}" + qfThis.Owner.Name + "{/Blue}.",
+                    $"Trophy claimed from {qfThis.Owner.ToColoredName()}.",
                     newTrophy.Name,
                     newTrophy.Description,
                     new Traits(newTrophy.Traits));
                 // Prevent duplicate trophies in some instances
                 qfThis.Traits.Add(ModData.Traits.DoNotClaimTrophy);
+                (qfThis.Tag as List<Item>)!.Add(newTrophy);
+            },
+            EndOfCombat = async (qfThis, victory) =>
+            {
+                if (!victory)
+                    return;
+                foreach (Item trophy in (qfThis.Tag as List<Item>)!)
+                {
+                    slayer.Battle.Encounter.Rewards.Add(trophy);
+                    // Commented out. Was adding trophies twice.
+                    //slayer.Battle.CampaignState?.CommonLoot.Add(trophy);
+                }
             }
         };
     }
