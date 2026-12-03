@@ -798,7 +798,7 @@ public static class ClassFeats
                 ModData.FeatNames.BloodRush, 4,
                 "The adrenaline of entering combat with your target pushes you forward.",
                 $$"""
-                {b}Trigger{/b} You roll initiative and have a {{ModData.FeatNames.MarkQuarry.ToLink("quarry")}}.
+                {b}Trigger{/b} You roll initiative and have a {{ModData.FeatNames.MarkQuarry.ToLink("marked quarry")}}.
 
                 You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
                 """,
@@ -1400,7 +1400,7 @@ public static class ClassFeats
                 ModData.FeatNames.DefensiveHunt, 8,
                 "Even in a moment of danger, you turn weakness into opportunity.",
                 $$"""
-                  {b}Trigger{/b} You are critically hit by your quarry.
+                  {b}Trigger{/b} You are critically hit by your {{ModData.FeatNames.MarkQuarry.ToLink("quarry")}}.
 
                   You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
                   """,
