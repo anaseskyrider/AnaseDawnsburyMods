@@ -289,6 +289,9 @@ public static class Slayer
                             $"Choose {(max > 1 ? max : "a")} {(hasPackSlayer ? "creature or group" : "creature")} to become your quarry.",
                             async () =>
                             {
+                                // If false, this doesn't consume your use of the reaction and can be tried again.
+                                bool completed = false;
+                                
                                 for (int i = 1; i <= max; i++)
                                 {
                                     // Copying from FoB. Keep this.
@@ -303,7 +306,7 @@ public static class Slayer
                                     // Group mark from Pack Slayer
                                     if (hasPackSlayer)
                                     {
-                                        CombatAction groupMark = MarkQuarryAction(qfThis.Owner, true)
+                                        CombatAction groupMarkCa = MarkQuarryAction(qfThis.Owner, true)
                                             .With(ca =>
                                             {
                                                 ((CreatureTarget)ca.Target).WithAdditionalConditionOnTargetCreature((a, d) =>
@@ -318,24 +321,24 @@ public static class Slayer
                                                              .Where(cr => cr.BaseName == target.BaseName)
                                                              .ToList())
                                                 {
-                                                    QEffect? groupMark = enemy.QEffects.FirstOrDefault(qf =>
+                                                    QEffect? groupMarkQf = enemy.QEffects.FirstOrDefault(qf =>
                                                         qf.Id == ModData.QEffectIds.MarkedQuarry && qf.Source == caster);
-                                                    if (groupMark is null)
+                                                    if (groupMarkQf is null)
                                                     {
-                                                        groupMark = MarkQuarry(caster);
-                                                        enemy.AddQEffect(groupMark);
+                                                        groupMarkQf = MarkQuarry(caster);
+                                                        enemy.AddQEffect(groupMarkQf);
                                                     }
 
                                                     // When this creature dies, ensure all others in its group can no longer
                                                     // grant a trophy upon death.
-                                                    groupMark.WhenCreatureDiesAtStateCheckAsync += async qfMark =>
+                                                    groupMarkQf.WhenCreatureDiesAtStateCheckAsync += async qfMark =>
                                                     {
                                                         foreach (Creature enemy2 in qfMark.Owner.Battle.AllCreatures
                                                                      .Where(cr => cr.BaseName == qfMark.Owner.BaseName))
                                                         {
                                                             QEffect? myMark = enemy2.QEffects.FirstOrDefault(qf =>
-                                                                qf.Id == ModData.QEffectIds.MarkedQuarry &&
-                                                                qf.Source == caster);
+                                                                qf.Id == ModData.QEffectIds.MarkedQuarry
+                                                                && qf.Source == caster);
                                                             if (!(myMark?.Traits.Contains(ModData.Traits.DoNotClaimTrophy) ??
                                                                   false))
                                                             {
@@ -346,7 +349,7 @@ public static class Slayer
                                                     };
                                                 }
                                             });
-                                        GameLoop.AddDirectUsageOnCreatureOptions(groupMark, options);
+                                        GameLoop.AddDirectUsageOnCreatureOptions(groupMarkCa, options);
                                     }
 
                                     Option chosenOption;
@@ -358,7 +361,8 @@ public static class Slayer
                                             qfThis.Owner + $" has no{(max > 1 ? (" " + 1.Ordinalize2() + " ") : " ")}quarry to mark.", "Mark Quarry {icon:FreeAction}",
                                             "{i}" + markQuarry.FlavorText + "{/i}\n\n" + markQuarry.RulesText,
                                             new Traits([..markQuarry.Traits.ToList(), ModData.Traits.Slayer]));*/
-                                        return;
+                                        completed = true;
+                                        break;
                                     }
                                     else if (options.Count <= max)
                                         chosenOption = options[0];
@@ -375,10 +379,18 @@ public static class Slayer
                                             })).ChosenOption;
                                     }
 
-                                    await chosenOption.Action();
+                                    if (chosenOption is CancelOption)
+                                    {
+                                        completed = false;
+                                        break;
+                                    }
+
+                                    completed = await chosenOption.Action();
                                 }
                                 
                                 qfThis.StartOfCombatReaction = null;
+
+                                return completed;
                             });
                     };
                     
