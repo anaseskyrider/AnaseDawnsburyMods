@@ -1182,8 +1182,9 @@ public static class HuntingTools
             {
                 string toolName = toolId.GetNameFromToolId();
                 HuntingTool? tool = HuntingToolsTag.GetTool(self, toolId);
-                Item? iTool = tool is not null 
-                    ? self.AllItems.FirstOrDefault(item => tool.IsMyTool(item))
+                Item? iTool = tool is not null
+                    // PETR: BaseArmor is not included in AllItems
+                    ? self.AllItems.Union([self.BaseArmor]).WhereNotNull().FirstOrDefault(tool.IsMyTool)
                     : null;
                 Item? trophy = iTool is not null
                     ? Trophies.GetTrophy(iTool)
@@ -1546,7 +1547,8 @@ public static class HuntingTools
     {
         HuntingTool? tool = HuntingToolsTag.GetTool(slayer, toolId);
         Item? iTool = tool is not null
-            ? slayer.AllItems.FirstOrDefault(item => tool.IsMyTool(item))
+            // PETR: BaseArmor is not included in AllItems
+            ? slayer.AllItems.Union([slayer.BaseArmor]).WhereNotNull().FirstOrDefault(tool.IsMyTool)
             : null;
         Item? trophy = iTool is not null
             ? Trophies.GetTrophy(iTool)
