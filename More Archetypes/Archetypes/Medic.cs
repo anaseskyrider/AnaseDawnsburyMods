@@ -57,7 +57,7 @@ public static class Medic
                     return name + basic + continual + medic;
                 };
 
-                qfFeat.ProvideActionIntoPossibilitySection = (qfThis, section) =>
+                qfFeat.ProvideActionIntoPossibilitySection = Possibility? (qfThis, section) =>
                 {
                     if (section.PossibilitySectionId != PossibilitySectionId.OtherManeuvers)
                         return null;
