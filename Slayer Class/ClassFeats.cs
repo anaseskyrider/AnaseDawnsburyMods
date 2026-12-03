@@ -1589,15 +1589,15 @@ public static class ClassFeats
                         .WithExtraTrait(Trait.Flourish)
                         .WithExtraTrait(0, ModData.Traits.Slayer)
                         .WithAdjustTarget<CreatureTarget>(tar => tar
+                            .WithAdditionalConditionOnTargetCreature((_, d) =>
+                                d.WeaknessAndResistance.Immunities.Contains(DamageKind.Bleed)
+                                    ? Usability.NotUsableOnThisCreature("Immune to bleed")
+                                    : Usability.Usable)
                             // Deny action if even a crit can't deal enough to overwrite existing bleed.
                             .WithAdditionalConditionOnTargetCreature((_, d) =>
                                 NewBleedIsBetter(expectedValue*2, d)
                                     ? Usability.Usable
-                                    : Usability.NotUsableOnThisCreature("Crit isn't stronger than existing bleed"))
-                            .WithAdditionalConditionOnTargetCreature((_, d) =>
-                                d.WeaknessAndResistance.Immunities.Contains(DamageKind.Bleed)
-                                    ? Usability.NotUsableOnThisCreature("Immune to bleed")
-                                    : Usability.Usable))
+                                    : Usability.NotUsableOnThisCreature("Crit isn't stronger than existing bleed")))
                         .WithEffectOnEachTarget(async (spell, caster, target, result) =>
                         {
                             if (result < CheckResult.Success)
