@@ -1443,6 +1443,12 @@ public static class ClassFeats
                             .SelectMany(cr => cr.Space.Tiles)
                             .Distinct() // Just in case creatures ever share tiles
                             .ToList();
+
+                        if (enemies.Count > 0
+                            && !qfThis.Owner.WouldBeAbleToStride())
+                        {
+                            qfThis.Owner.Battle.Log("Eager Hunter failed: Unable to move.");
+                        }
                         
                         await qfThis.Owner.StrideOrStepAdvancedAsync(
                             "Choose where to Step that's closer to an enemy, as part of Eager Hunter.",
