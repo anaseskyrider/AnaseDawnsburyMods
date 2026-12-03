@@ -1455,6 +1455,7 @@ public static class ClassFeats
                         // and getting their spaces.
                         List<Tile> enemies = qfThis.Owner.Battle.AllCreatures
                             .Where(qfThis.Owner.EnemyOf)
+                            .Where(enemy => enemy.Alive)
                             .GroupBy(qfThis.Owner.DistanceTo)
                             .OrderBy(grp => grp.Key)
                             .First()
