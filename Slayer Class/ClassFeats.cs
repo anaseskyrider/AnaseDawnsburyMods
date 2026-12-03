@@ -64,7 +64,7 @@ public static class ClassFeats
         yield return new TrueFeat(
                 ModData.FeatNames.Bloodscent, 1,
                 "With a glance, you can judge how close your target is to falling.",
-                $"The {RecallWeakness.GetActionLink()} action gains the {ModData.Tooltips.Relentless("relentless")} trait for you. You can also use Recall Weakness as a {{icon:FreeAction}} free action if the target is your quarry or is taking persistent bleed damage.",
+                $"The {RecallWeakness.GetActionLink()} action gains the {ModData.Tooltips.Relentless("relentless")} trait for you. You can also use Recall Weakness as a {{icon:FreeAction}}free action if the target is your quarry or is taking persistent bleed damage.",
                 [ModData.Traits.Slayer])
             .WithPermanentQEffect(
                 "Recall Weakness is relentless, and can be used as a free action against your quarry or bleeding targets.",
@@ -798,9 +798,9 @@ public static class ClassFeats
                 ModData.FeatNames.BloodRush, 4,
                 "The adrenaline of entering combat with your target pushes you forward.",
                 $$"""
-                {b}Trigger{/b} You roll initiative and have a quarry.
+                {b}Trigger{/b} You roll initiative and have a {{ModData.FeatNames.MarkQuarry.ToLink("quarry")}}.
 
-                You go {{onTheHunt.ToLink("On the Hunt")}} as a free action.
+                You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
                 """,
                 [ModData.Traits.Slayer])
             .WithActionCost(0)
@@ -829,7 +829,7 @@ public static class ClassFeats
 
                         ReactionOption rushReact = ReactionOption.CreateFromCombatActionCustom(
                             rushAct,
-                            "Go On the Hunt as a {icon:FreeAction} free action.",
+                            "Go On the Hunt as a {icon:FreeAction}free action.",
                             async () => await qfThis.Owner.Battle.GameLoop.FullCast(rushAct));
                         rushReact.Caption += " {icon:FreeAction}"; // BUG: Doesn't seem to work
                         
@@ -1402,7 +1402,7 @@ public static class ClassFeats
                 $$"""
                   {b}Trigger{/b} You are critically hit by your quarry.
 
-                  You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction} free action.
+                  You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
                   """,
                 [ModData.Traits.Slayer])
             .WithActionCost(-2)
@@ -1439,7 +1439,7 @@ public static class ClassFeats
         yield return new TrueFeat(
                 ModData.FeatNames.EagerHunter, 10,
                 "You are so eager to reach your prey that every opening propels you forward.",
-                $"When you go {onTheHunt.ToLink("On the Hunt")}, you can Step toward the nearest enemy as a {{icon:FreeAction}} free action.",
+                $"When you go {onTheHunt.ToLink("On the Hunt")}, you can Step toward the nearest enemy as a {{icon:FreeAction}}free action.",
                 [ModData.Traits.Slayer])
             .WithPermanentQEffect(
                 "You can Step {icon:FreeAction} towards the nearest enemy after you go On the Hunt.",
@@ -1463,7 +1463,7 @@ public static class ClassFeats
                             .ToList();
                         
                         await qfThis.Owner.StrideOrStepAdvancedAsync(
-                            "Choose where to Step that's closer to an enemy as part of Eager Hunter.",
+                            "Choose where to Step that's closer to an enemy, as part of Eager Hunter.",
                             true, null, true, true, false, null, null,
                             stepTo => enemies.Any(enemy =>
                                 stepTo.DistanceTo(enemy) <= qfThis.Owner.DistanceTo(enemy)));
@@ -1474,7 +1474,7 @@ public static class ClassFeats
         yield return new TrueFeat(
                 ModData.FeatNames.EndlessEnmity, 10,
                 "You are always ready to face a creature that harms you or your allies.",
-                "The frequency of Instant Enmity is reduced to once per encounter.",
+                $"The frequency of {ModData.FeatNames.InstantEnmity.ToLink("Instant Enmity")} is increased to once per encounter.",
                 [ModData.Traits.Slayer])
             .WithPrerequisite(
                 ModData.FeatNames.InstantEnmity,
@@ -1484,7 +1484,7 @@ public static class ClassFeats
         yield return new TrueFeat(
                 ModData.FeatNames.EverVigilant, 10,
                 "You can pursue your prey even when distracted.",
-                "You gain an additional reaction each round that can be used only to go On the Hunt.",
+                $"You gain an additional reaction each round that can be used only to go {ModData.FeatNames.OnTheHunt.ToLink("On the Hunt {icon:Reaction}")}.",
                 [ModData.Traits.Slayer])
             .WithPermanentQEffect(
                 "You have an additional reaction each round to go On the Hunt.",
