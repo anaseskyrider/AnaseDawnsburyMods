@@ -794,6 +794,7 @@ public static class ClassFeats
             });
         
         // Blood Rush
+        // DOC: Buffed from tabletop. "Have a quarry" instead of "Can see your quarry".
         yield return new TrueFeat(
                 ModData.FeatNames.BloodRush, 4,
                 "The adrenaline of entering combat with your target pushes you forward.",
@@ -810,55 +811,27 @@ public static class ClassFeats
                 {
                     qfFeat.StartOfCombatReaction = qfThis =>
                     {
-                        Feat bloodRush = AllFeats.GetFeatByFeatName(ModData.FeatNames.BloodRush);
-                        CombatAction rushAct = new CombatAction(
-                                qfThis.Owner,
-                                IllustrationName.Rage,
-                                "Blood Rush",
-                                [ModData.Traits.Slayer],
-                                null!,
-                                Target.Self()
-                                    .WithAdditionalRestriction(self =>
-                                        self.Battle.AllCreatures.Any(cr => Slayer.IsMyQuarry(self, cr))
-                                        ? null
-                                        : "No quarry"))
-                            .WithDescription(bloodRush.FlavorText, bloodRush.RulesText)
-                            .WithActionCost(0)
-                            .WithEffectOnSelf(async self =>
-                                await Slayer.GoOnTheHunt(self, true));
+                        if (!qfThis.Owner.Battle.AllCreatures.Any(cr =>
+                                Slayer.IsMyQuarry(qfThis.Owner, cr)))
+                            return null;
 
-                        ReactionOption rushReact = ReactionOption.CreateFromCombatActionCustom(
-                            rushAct,
-                            "Go On the Hunt as a {icon:FreeAction}free action.",
-                            async () => await qfThis.Owner.Battle.GameLoop.FullCast(rushAct));
-                        rushReact.Caption += " {icon:FreeAction}"; // BUG: Doesn't seem to work
-                        
-                        return ((SelfTarget) rushAct.Target).CanBeginToUse(qfThis.Owner)
-                            ? (ReactionOptions) rushReact
-                            : null;
+                        ReactionOption? reactOpt = Slayer.AskToGoOnTheHuntReaction(
+                            qfThis.Owner,
+                            IllustrationName.Rage,
+                            "Blood Rush",
+                            "The adrenaline of entering combat with your target pushes you forward.",
+                            $$"""
+                              {b}Trigger{/b} You roll initiative and have a {{ModData.FeatNames.MarkQuarry.ToLink("marked quarry")}}.
+
+                              You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
+                              """,
+                            true,
+                            "You rolled initiative and have a marked quarry");
+
+                        if (reactOpt is null)
+                            return null;
+                        return reactOpt;
                     };
-                    /*qfFeat.StartOfCombatAfterInitiativeOrderIsSetUp = async qfThis =>
-                    {
-                        if (qfThis.Owner.Battle.AllCreatures.All(cr => !Slayer.IsMyQuarry(qfThis.Owner, cr)))
-                            return;
-                        
-                        Feat bloodRush = AllFeats.GetFeatByFeatName(ModData.FeatNames.BloodRush);
-                        CombatAction rushAct = new CombatAction(
-                                qfThis.Owner,
-                                IllustrationName.Rage,
-                                "Blood Rush",
-                                [ModData.Traits.Slayer],
-                                null!,
-                                Target.Self())
-                            .WithDescription(
-                                bloodRush.FlavorText,
-                                bloodRush.RulesText)
-                            .WithActionCost(0)
-                            .WithEffectOnSelf(async self =>
-                                await Slayer.GoOnTheHunt(self, true));
-
-                        await qfThis.Owner.Battle.GameLoop.FullCast(rushAct);
-                    };*/
                 });
         
         // Cure-all
@@ -1410,21 +1383,29 @@ public static class ClassFeats
                 "When your quarry critically hits you, go On the Hunt {icon:FreeAction}.",
                 qfFeat =>
                 {
-                    qfFeat.AfterYouAreTargeted = async (qfThis, action) =>
+                    qfFeat.AfterYouAreTargetedReaction = (qfThis, action, result) =>
                     {
-                        if (action.CheckResult == CheckResult.CriticalSuccess
-                            && action.HasTrait(Trait.Attack)
-                            && action.ActiveRollSpecification?.TaggedDetermineBonus.InvolvedSkill is null
-                            && await qfThis.Owner.Battle.AskToUseReaction(
-                                qfThis.Owner,
-                                """
-                                {b}Defensive Hunt{/b} {icon:Reaction}
-                                You've been {Red}critically hit{/Red} by your quarry.
-                                """,
-                                ModData.Illustrations.OnTheHunt,
-                                [ModData.Traits.Slayer],
-                                ["Go On the Hunt {icon:FreeAction}"]) == 0)
-                            await Slayer.GoOnTheHunt(qfThis.Owner, true);
+                        if (result < CheckResult.CriticalSuccess
+                            || !action.HasTrait(Trait.Attack)
+                            || action.ActiveRollSpecification?.TaggedDetermineBonus.InvolvedSkill is not null)
+                            return null;
+                        
+                        ReactionOption? reactOpt = Slayer.AskToGoOnTheHuntReaction(
+                            qfThis.Owner,
+                            null,
+                            "Defensive Hunt",
+                            "Even in a moment of danger, you turn weakness into opportunity.",
+                            $$"""
+                              {b}Trigger{/b} You are critically hit by your {{ModData.FeatNames.MarkQuarry.ToLink("quarry")}}.
+
+                              You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
+                              """,
+                            false,
+                            $"Your quarry ({action.Owner.ToColoredBoldedName()}) critically hit you.");
+
+                        if (reactOpt is null)
+                            return null;
+                        return reactOpt;
                     };
                 });
         
