@@ -1,4 +1,3 @@
-using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.CharacterBuilder;
@@ -12,10 +11,8 @@ using Dawnsbury.Core.Coroutines.Options;
 using Dawnsbury.Core.Coroutines.Options.Reactive;
 using Dawnsbury.Core.Coroutines.Requests;
 using Dawnsbury.Core.Creatures;
-using Dawnsbury.Core.Intelligence;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
-using Dawnsbury.Core.Mechanics.Damage;
 using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Rules;
 using Dawnsbury.Core.Mechanics.Targeting;
@@ -23,7 +20,6 @@ using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
 using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
-using Dawnsbury.Core.Roller;
 using Dawnsbury.Core.StatBlocks.Monsters.L15;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.IO;
@@ -672,10 +668,11 @@ public static class Slayer
                                     AdditionalTraits = [Trait.Concentrate, ModData.Traits.Relentless],
                                     HuntersAim = true,
                                 })
-                            .WithStrikeNameAndIllustrationChange(
+                            .WithStrikeNameAndIllustrationChange2(
                                 "Honed Strike",
                                 IllustrationName.TargetSheet,
-                                thrown)
+                                thrown,
+                                item)
                             .WithActionCost(2)
                             .With(ca =>
                             {
@@ -689,7 +686,6 @@ public static class Slayer
                     }
                 });
                 // 3. Hunting Spike
-                // BUG: Not valuing Hunting Spike enough. Not sure if goodness isn't working well.
                 cr.AddQEffect(new QEffect()
                 {
                     AddToDefenseBlock = _ =>
@@ -698,7 +694,7 @@ public static class Slayer
                         action?.CountsAsMagical is true && def.IsSavingThrow()
                             ? new Bonus(1, BonusType.Status, "Consecrated panoply") : null,
                     AddToOffenseBlock = qfThis =>
-                        $"{{b}}Hunting Spike {{icon:Action}}{{/b}} [manipulate, {ModData.Tooltips.Relentless("relentless")}] If you have a free hand, draw and Strike with one of your {qfThis.AdditionalUnarmedStrike?.Name}s.",
+                        $"{{b}}Hunting Spike {{icon:Action}}{{/b}} [manipulate, {ModData.Tooltips.Relentless("relentless")}] Draw and Strike with one of your {qfThis.AdditionalUnarmedStrike?.Name}s.",
                     AdditionalUnarmedStrike = Items.CreateHuntingSpike(cr, ItemName.Dagger, UnholyTrait.Unholy)
                         .WithModificationRune(ItemName.WeaponPotencyRunestone2)
                         .WithModificationRune(ItemName.GreaterStrikingRunestone)
@@ -724,9 +720,10 @@ public static class Slayer
                                 + (d.QEffects.Any(qf =>
                                     qf.Id is QEffectId.PersistentDamage
                                     && qf.GetPersistentDamageKind() is DamageKind.Bleed)
+                                   || d.WeaknessAndResistance.Immunities.Contains(DamageKind.Bleed)
                                     ? 0f
-                                    // Uses d6 average across 2 turns of taking damage.
-                                    : (2 * 3.5f));
+                                    // Uses d6 average, and the finite determination for DC 15.
+                                    : 11.666666f); // 3.5 / ((21 - 15) / 20)
                         });
                     }
                 });
@@ -747,13 +744,13 @@ public static class Slayer
                             .WithAdjustTarget<CreatureTarget>(crTar => crTar
                                 .WithAdditionalConditionOnTargetCreature((_, _) =>
                                     qfThis.UsedThisTurn
-                                        ? Usability.NotUsable("used this turn")
+                                        ? Usability.NotUsable("Used this turn")
                                         : Usability.Usable))
-                            .WithEffectOnChosenTargets(async (caster, chosen) =>
-                                qfThis.UsedThisTurn = true)
+                            .WithEffectOnChosenTargets(async (_, _) => qfThis.UsedThisTurn = true)
+                            // Encourage AI goodness of Recall Weakness
                             .WithGoodnessAgainstEnemy((tar, a, d) =>
                             {
-                                var spec = tar.OwnerAction.ActiveRollSpecification!;
+                                /*var spec = tar.OwnerAction.ActiveRollSpecification!;
                                 var bonus = spec.TaggedDetermineBonus
                                     .CalculatedNumberProducer(tar.OwnerAction, a, d)
                                     .TotalNumber;
@@ -761,36 +758,10 @@ public static class Slayer
                                     .CalculatedNumberProducer(tar.OwnerAction, a, d)
                                     //.BonusNumberForAI;
                                     .TotalNumber;
-                                /*return action.Owner.AI.DealDamageWithAttack(action, bonus, def, defender, action.Owner.AiLevelMinimum1);*/
-                                return ((21 - (def - bonus)) / 20f) * a.AiLevelMinimum1;
+                                /*return action.Owner.AI.DealDamageWithAttack(action, bonus, def, defender, action.Owner.AiLevelMinimum1);#1#
+                                return ((21 - (def - bonus)) / 20f) * a.AiLevelMinimum1;*/
+                                return a.AiLevelMinimum1;
                             }),
-                    /*AddToOffenseBlock = _ =>
-                        "{b}Fast Recall {icon:FreeAction}{/b} [concentrate] (Once per round) Choose an enemy and make a check (usually Society) against a standard DC for their level, imposing a -1 circumstance penalty to their next saving throw on a success (-2 on a critical success).",*/
-                    /*ModifyActionPossibility = (qfThis, action) =>
-                    {
-                        if (action.ActionId == RecallWeakness.RWActionId)
-                            action.WithActionCost(0);
-                    },*/
-                    // Encourage AI goodness of Recall Weakness
-                    /*AdditionalGoodness = (qfThis, action, defender) =>
-                    {
-                        if (action.ActionId != RecallWeakness.RWActionId)
-                            return 0;
-                        if (action.Owner.Actions.ActionHistoryThisTurn.Any(ca =>
-                                ca.ActionId == RecallWeakness.RWActionId)
-                            || defender.HasEffect(RecallWeakness.RecallWeaknessEffect))
-                            return AIConstants.BASICALLY_NEVER;
-                        var spec = action.ActiveRollSpecification!;
-                        var bonus = spec.TaggedDetermineBonus
-                            .CalculatedNumberProducer(action, action.Owner, defender)
-                            .TotalNumber;
-                        var def = spec.TaggedDetermineDC
-                            .CalculatedNumberProducer(action, action.Owner, defender)
-                            //.BonusNumberForAI;
-                            .TotalNumber;
-                        /*return action.Owner.AI.DealDamageWithAttack(action, bonus, def, defender, action.Owner.AiLevelMinimum1);#1#
-                        return ((21 - (def - bonus)) / 20f) * action.Owner.AiLevelMinimum1;
-                    },*/
                 });
 
                 // Class feats (4-5)
