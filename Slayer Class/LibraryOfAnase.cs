@@ -41,7 +41,7 @@ namespace Dawnsbury.Mods.SlayerClass;
 /// Anase's library of helpful code functions. Contains a wide array of broadly useful functions rather than specialized logic.
 /// </summary>
 /// <list type="bullet">
-/// <item>v3.3: Add CombatAction.WithStrikeNameAndIllustrationChange2().</item>
+/// <item>v3.3: Add CombatAction.WithStrikeNameAndIllustrationChange2(), CombatAction.WithShortName(), CombatAction.WithOverheadTitle().</item>
 /// <item>v3.2: Add QEffect.ImpreciseScent(), QEffect.LowLightVision().</item>
 /// <item>v3.1: Add CombatAction.WithTemporaryEffectOnCreatures().</item>
 /// <item>v3.0: Add CombatAction.WithCastsOrUses(), CombatAction.WithContextMenuName().</item>
@@ -304,22 +304,45 @@ public static class LibraryOfAnase
         }
 
         /// <summary>
+        /// Sets <see cref="CombatAction.OverheadTitle"/>.
+        /// </summary>
+        public CombatAction WithOverheadTitle(string? overheadTitle)
+        {
+            caThis.OverheadTitle = overheadTitle;
+            return caThis;
+        }
+
+        /// <summary>
         /// As <see cref="CombatAction.WithStrikeNameAndIllustrationChange"/>, except the ShortName and ContextMenuName include the weapon's name.
         /// </summary>
         public CombatAction WithStrikeNameAndIllustrationChange2(
             string name,
             Illustration illustration,
             bool thrown,
-            string weaponName)
+            string weaponName,
+            string weaponShortName)
         {
-            string fullName = $"{name} ({weaponName})";
+            // Basic Strikes
+            // - Name: Throw|Strike (longItem)
+            // - ShortName: Strike
+            // - ContextMenuName: Throw|Strike (shortItem)
+            // - OverheadTitle: Throw|Strike (shortItem)
+            
+            // WithStrikeNameAndIllustrationChange
+            // - Everything: MetaStrike ""|(thrown)
+            
+            string fullName = $"{name} ({weaponName})" + (thrown ? " (thrown)" : null);
+            string shortName = $"{name} ({weaponShortName})" + (thrown ? " (thrown)" : null);
             caThis
                 .WithStrikeNameAndIllustrationChange(
-                    fullName,
+                    name,
                     illustration,
-                    thrown)
-                .WithShortName(fullName)
-                .WithContextMenuName(fullName);
+                    thrown);
+            caThis
+                .WithName(fullName)
+                //.WithShortName(name)
+                .WithContextMenuName(shortName)
+                .WithOverheadTitle(shortName);
             return caThis;
         }
 
@@ -332,7 +355,7 @@ public static class LibraryOfAnase
             bool thrown,
             Item weapon)
         {
-            return caThis.WithStrikeNameAndIllustrationChange2(name, illustration, thrown, weapon.Name);
+            return caThis.WithStrikeNameAndIllustrationChange2(name, illustration, thrown, weapon.Name, weapon.ShortName);
         }
     }
     
