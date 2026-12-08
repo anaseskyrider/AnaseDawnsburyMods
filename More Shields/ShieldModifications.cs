@@ -102,7 +102,7 @@ public static class ShieldModifications
                 ModData.Illustrations.ShieldPlating,
                 "shield plating (" + tier + ")",
                 level, price,
-                [ModData.ModTrait, Trait.Runestone, ..traits])
+                [Trait.Runestone, ..traits])
             .WithRuneProperties(new RuneProperties(
                     tier + " plated",
                     ModData.RuneKinds.ShieldPlating,
@@ -168,7 +168,7 @@ public static class ShieldModifications
                     ModData.Illustrations.ShieldAugmentation,
                     $"shield augmentation ({variantName})",
                     0, 1,
-                    [ModData.ModTrait, Trait.Runestone])
+                    Trait.Runestone)
                 .WithRuneProperties(new RuneProperties(
                         "augmented",
                         ModData.RuneKinds.ShieldAugmentation,
