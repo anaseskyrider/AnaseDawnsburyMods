@@ -205,10 +205,6 @@ public static class ModData
     
     public static class Traits
     {
-        /// Hidden technical trait. A <see cref="CombatAction"/> with an ActionCost of 0 is treated as a reaction for the purposes of granting additional reactions.
-        public static readonly Trait ReactiveAction = ModManager.RegisterTrait("ReactiveAction",
-            new TraitProperties("Reactive Action", false));
-        
         /// Hidden technical trait. A light shield grants +1 to AC when raised.
         public static readonly Trait LightShield = ModManager.RegisterTrait("LightShield",
             new TraitProperties("Light Shield", false));

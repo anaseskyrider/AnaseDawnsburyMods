@@ -433,7 +433,7 @@ public static class ShieldPatches
 
                     If you'd be hit by a melee Strike, you immediately Raise a Shield as a reaction.
                     """,
-                    new Traits([..AllFeats.GetFeatByFeatName(FeatName.ReactiveShield).Traits.ToList(), ModData.Traits.ReactiveAction]));
+                    new Traits([..AllFeats.GetFeatByFeatName(FeatName.ReactiveShield).Traits.ToList()]));
                 
                 Fighter.RaiseShield(defender, chosenShield, defender, false);
                 
