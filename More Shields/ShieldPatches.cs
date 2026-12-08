@@ -349,17 +349,15 @@ public static class ShieldPatches
                     return false;
                 
                 Creature defender = qfThis.Owner;
+
+                if (CommonShieldRules.GetRaisableShields(defender) is not { Count: > 0 } raisableShields)
+                    return false;
+                
                 int threshold = breakdownResult.GetCircumstanceBonusThresholdNeededToDowngrade();
 
-                if (CommonShieldRules.GetWieldedShields(defender) is not { Count: > 0 } shields)
-                    return false;
-
-                List<Item> raisableShields = shields
-                    .Except(CommonShieldRules.GetRaisedShields(defender))
-                    .ToList();
                 List<Item> downgradeShields = raisableShields
                     .Where(shield =>
-                        threshold <= CommonShieldRules.GetAC(shield))
+                        CommonShieldRules.GetAC(shield) >= threshold)
                     .ToList();
                 bool canBeDowngraded = downgradeShields.Count > 0;
                 List<Item> shieldOptions = canBeDowngraded

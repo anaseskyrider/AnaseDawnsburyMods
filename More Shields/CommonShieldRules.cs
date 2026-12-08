@@ -100,18 +100,26 @@ public static class CommonShieldRules
     // These functions relate to shield items and their statistics.
     #region Shield Item Functions
 
-    /// <summary>Gets a list of shields being wielded or worn by a creature.</summary>
+    /// <summary>
+    /// Creates a list of shields being wielded or worn by a creature.
+    /// </summary>
     public static List<Item> GetWieldedShields(Creature owner)
     {
-        List<Item> heldShields = owner.HeldItems
-            .Where(it => it.HasTrait(Trait.Shield))
-            .ToList();
-        return owner.HasFreeHand ||
-               owner.HeldItems.Any(held => !held.HasTrait(Trait.Weapon) && !held.HasTrait(Trait.Grapplee))
-            ? heldShields
-                .Union(owner.CarriedItems
-                    .Where(it => it.HasTrait(Trait.Shield) && it.IsWorn))
-                .ToList()
+        List<Item> heldShields =
+        [
+            ..owner.HeldItems
+                .Where(it => it.HasTrait(Trait.Shield))
+        ];
+        List<Item> wornShields =
+        [
+            ..owner.CarriedItems
+                .Where(it => it.HasTrait(Trait.Shield) && it.IsWorn)
+        ];
+        // If you have a free hand or aren't holding a weapon/creature, include worn shields (if any).
+        return owner.HasFreeHand
+               || owner.HeldItems.Any(held =>
+                   !held.HasTrait(Trait.Weapon) && !held.HasTrait(Trait.Grapplee))
+            ? [..heldShields, ..wornShields]
             : heldShields;
     }
 
@@ -135,7 +143,20 @@ public static class CommonShieldRules
         return 2; // Fallback value.
     }
 
-    /// <summary>Gets a list of shields currently raised by this creature.</summary>
+    /// <summary>
+    /// Creates a list of shields that can be raised due to being wielded, not already raised, and not broken.
+    /// </summary>
+    public static List<Item> GetRaisableShields(Creature owner)
+    {
+        return GetWieldedShields(owner)
+            .Except(GetRaisedShields(owner))
+            .Where(shield => !owner.QEffects.Any(qf => qf.Id == ModData.QEffectIds.BrokenShield && qf.Tag == shield))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Creates a list of shields currently raised by this creature.
+    /// </summary>
     public static List<Item> GetRaisedShields(Creature owner)
     {
         return owner.QEffects
@@ -146,7 +167,7 @@ public static class CommonShieldRules
     }
     
     /// <summary>
-    /// Gets a list of shields that are legally usable for Shield Block.
+    /// Creates a list of shields that are legally usable for Shield Block.
     /// </summary>
     public static List<Item> GetBlockableShields(Creature owner)
     {
