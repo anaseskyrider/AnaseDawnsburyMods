@@ -65,10 +65,12 @@ public static class Ready
                 {
                     brace.Owner.AddQEffect(new QEffect(
                         "Bracing",
-                        "Your Strikes with brace weapons deal an additional 2 precision damage for each weapon damage die.\n\nThis effect doesn't apply during your turn.\n\n",
+                        "Your Strikes with brace weapons deal an additional 2 precision damage for each weapon damage die.\n\n{Red}This benefit doesn't apply during your turn.{/Red}\n",
                         ExpirationCondition.ExpiresAtStartOfYourTurn,
                         brace.Owner,
-                        ModData.Illustrations.Ready)
+                        brace.Owner.Weapons.FirstOrDefault(wep =>
+                                wep.HasTrait(ModData.Traits.Brace))?.Illustration
+                            ?? ModData.Illustrations.Ready)
                     {
                         YourStrikeMayDealPrecisionDamage = (qfThis, action, defender) =>
                         {
