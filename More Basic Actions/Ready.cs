@@ -129,6 +129,7 @@ public static class Ready
                     cr => cr.EnemyOf(hold.Owner),
                     qfTech =>
                     {
+                        // Standard movement-based actions
                         qfTech.AfterYouMoveOneSquare = async (qfTech2, action, style, previous, next) =>
                         {
                             if (action is null || style is null)
@@ -163,11 +164,22 @@ public static class Ready
                             
                             await response.Response.Invoke(new ReadyEvent(trigger, response, hold)
                             {
-                                Creatures = [ qfTech.Owner ],
+                                Creatures = [ qfTech2.Owner ],
                                 Tag = promptWeapons
                             });
 
                             hold.Owner.RemoveAllQEffects(qf => qf == allowRangedAttacks);
+                        };
+                        
+                        // Non-standard move action whitelist
+                        qfTech.AfterYouTakeAction = async (qfTech2, action) =>
+                        {
+                            if (action.Name is /*"Burrow" or*/ "Unburrow")
+                                await response.Response.Invoke(new ReadyEvent(trigger, response, hold)
+                                {
+                                    Creatures = [ qfTech2.Owner ],
+                                    Actions = [ action ]
+                                });
                         };
                     });
 
