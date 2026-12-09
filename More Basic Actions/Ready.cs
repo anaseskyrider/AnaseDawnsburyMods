@@ -92,7 +92,7 @@ public static class Ready
         
         Triggers.Add(new ReadyTrigger(
             "Footwork",
-            "An enemy ends a move action adjacent to you, and that action wasn't Step or a similar action",
+            "An enemy ends a move action within their reach of you, and that action wasn't Step or a similar action",
             typeof(Creature),
             null,
             (trigger, response, footwork) =>
@@ -101,13 +101,12 @@ public static class Ready
                     (qfThis, cr) => cr.EnemyOf(qfThis.Owner),
                     qfTech =>
                     {
-                        qfTech.AfterYouTakeAction = async (qfThis, action) =>
+                        qfTech.AfterYouTakeAction = async (qfTech2, action) =>
                         {
                             if (!action.HasTrait(Trait.Move)
                                 || action.HasTrait(Trait.DoesNotProvoke)
                                 || action.ActionId == ActionId.Step
-                                || action.TilesMoved == 0
-                                || !qfThis.Owner.IsAdjacentTo(footwork.Owner))
+                                || qfTech2.Owner.DistanceTo(footwork.Owner) > qfTech2.Owner.Space.ActualReach)
                                 return;
                             
                             await response.Response.Invoke(new ReadyEvent(trigger, response, footwork)
