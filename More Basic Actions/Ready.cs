@@ -500,7 +500,7 @@ public static class Ready
     {
         ModManager.RegisterActionOnEachCreature(cr =>
         {
-            if (cr.HasTrait(Trait.Mindless))
+            if (cr.HasTrait(Trait.Mindless) || cr.HasTrait(Trait.Object))
                 return;
             
             QEffect readyLoader = new QEffect()
