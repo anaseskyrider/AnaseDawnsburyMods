@@ -44,20 +44,32 @@ public static class Ready
                     (qfThis, cr) => cr.EnemyOf(qfThis.Owner),
                     qfTech =>
                     {
+                        // Standard movement-based actions
                         qfTech.AfterYouMoveOneSquare = async (qfTech2, action, style, before, after) =>
                         {
                             if (action is null
                                 || style is null
                                 || !action.HasTrait(Trait.Move)
                                 || action.HasTrait(Trait.DoesNotProvoke)
-                                || brace.Owner.DistanceTo(qfTech.Owner) > brace.Owner.Space.ActualReach)
+                                || brace.Owner.DistanceTo(qfTech2.Owner) > brace.Owner.Space.ActualReach)
                                 return;
 
                             await response.Response.Invoke(new ReadyEvent(trigger, response, brace)
                             {
-                                Creatures = [ qfTech.Owner ],
+                                Creatures = [ qfTech2.Owner ],
                                 Actions = [ action ]
                             });
+                        };
+                        
+                        // Non-standard move action whitelist
+                        qfTech.AfterYouTakeAction = async (qfTech2, action) =>
+                        {
+                            if (action.Name is /*"Burrow" or*/ "Unburrow")
+                                await response.Response.Invoke(new ReadyEvent(trigger, response, brace)
+                                {
+                                    Creatures = [ qfTech2.Owner ],
+                                    Actions = [ action ]
+                                });
                         };
                     });
 
