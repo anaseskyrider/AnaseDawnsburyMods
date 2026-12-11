@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
@@ -40,6 +41,8 @@ namespace Dawnsbury.Mods.RunesmithClass;
 /// Anase's library of helpful code functions. Contains a wide array of broadly useful functions rather than specialized logic.
 /// </summary>
 /// <list type="bullet">
+/// <item>v3.3: Add CombatAction.WithStrikeNameAndIllustrationChange2(), CombatAction.WithShortName(), CombatAction.WithOverheadTitle().</item>
+/// <item>v3.2: Add QEffect.ImpreciseScent(), QEffect.LowLightVision().</item>
 /// <item>v3.1: Add CombatAction.WithTemporaryEffectOnCreatures().</item>
 /// <item>v3.0: Add CombatAction.WithCastsOrUses(), CombatAction.WithContextMenuName().</item>
 /// <item>v2.9: Adjust StrikeCreature signature to include a specific MAP value.</item>
@@ -63,7 +66,7 @@ namespace Dawnsbury.Mods.RunesmithClass;
 /// <item>v1.1: Added int.WithColor(), QEffect.With(), CombatAction.With(), Item.HasAllTraits, Item.HasAnyTraits.</item>
 /// <item>v1.0: Initial.</item>
 /// </list>
-/// <value>v3.1</value>
+/// <value>v3.2</value>
 public static class LibraryOfAnase
 {
     extension(Creature cr)
@@ -288,6 +291,72 @@ public static class LibraryOfAnase
             caThis.ContextMenuName = contextMenuName;
             return caThis;
         }
+
+        /// <summary>
+        /// Sets <see cref="CombatAction.ShortName"/>.
+        /// </summary>
+        public CombatAction WithShortName(string? shortName)
+        {
+            #pragma warning disable CS8601 // Possible null reference assignment.
+            caThis.ShortName = shortName;
+            #pragma warning restore CS8601 // Possible null reference assignment.
+            return caThis;
+        }
+
+        /// <summary>
+        /// Sets <see cref="CombatAction.OverheadTitle"/>.
+        /// </summary>
+        public CombatAction WithOverheadTitle(string? overheadTitle)
+        {
+            caThis.OverheadTitle = overheadTitle;
+            return caThis;
+        }
+
+        /// <summary>
+        /// As <see cref="CombatAction.WithStrikeNameAndIllustrationChange"/>, except the ShortName and ContextMenuName include the weapon's name.
+        /// </summary>
+        public CombatAction WithStrikeNameAndIllustrationChange2(
+            string name,
+            Illustration illustration,
+            bool thrown,
+            string weaponName,
+            string weaponShortName)
+        {
+            // Basic Strikes
+            // - Name: Throw|Strike (longItem)
+            // - ShortName: Strike
+            // - ContextMenuName: Throw|Strike (shortItem)
+            // - OverheadTitle: Throw|Strike (shortItem)
+            
+            // WithStrikeNameAndIllustrationChange
+            // - Everything: MetaStrike ""|(thrown)
+            
+            string fullName = $"{name} ({weaponName})" + (thrown ? " (thrown)" : null);
+            string shortName = $"{name} ({weaponShortName})" + (thrown ? " (thrown)" : null);
+            caThis
+                .WithStrikeNameAndIllustrationChange(
+                    name,
+                    illustration,
+                    thrown);
+            caThis
+                .WithName(fullName)
+                //.WithShortName(name)
+                .WithContextMenuName(shortName)
+                .WithOverheadTitle(shortName);
+            return caThis;
+        }
+
+        /// <summary>
+        /// As <see cref="CombatAction.WithStrikeNameAndIllustrationChange"/>, except the ShortName and ContextMenuName include the weapon's name.
+        /// </summary>
+        public CombatAction WithStrikeNameAndIllustrationChange2(
+            string name,
+            Illustration illustration,
+            bool thrown,
+            Item weapon)
+        {
+            return caThis.WithStrikeNameAndIllustrationChange2(name, illustration, thrown, weapon.Name, weapon.ShortName);
+        }
     }
     
     extension(QEffect qfThis)
@@ -305,6 +374,118 @@ public static class LibraryOfAnase
         {
             qfThis.Description = newDescription;
             return qfThis;
+        }
+
+        /// <summary>
+        /// Creates an innate QEffect for low-light vision, darkvision, and greater darkvision.
+        /// </summary>
+        /// <remarks>
+        /// This is an inspired change for Dawnsbury Days gameplay, providing a bonus to AC and saves against Light effects. +1 for low-light vision, +2 for darkvision, and success->crit save upgrades are added with greater darkvision.
+        /// </remarks>
+        /// <param name="featName">The name of the innate QEffect. If null, then this is "Low-light Vision", "Darkvision", or "Greater Darkvision" based on the vision tier.</param>
+        /// <param name="featDescription">The description of the innate QEffect. If null, then this describes the effect based on visionTier and bonus.</param>
+        /// <param name="bonus">The bonus to your defenses. If null, then this is +1 for low-light vision and +2 for both darkvision and greater darkvision.</param>
+        /// <param name="type">The type of bonus to your defenses. If null, then this is a circumstance bonus.</param>
+        /// <param name="visionTier">The tier of vision. 1 is low-light vision, 2 is darkvision, 3 is greater darkvision.</param>
+        public static QEffect LowLightVision(
+            string? featName = null,
+            string? featDescription = null,
+            int? bonus = null,
+            BonusType? type = null,
+            [Range(1,3)]
+            int visionTier = 1)
+        {
+            bonus ??= visionTier > 1 ? 2 : 1;
+            type ??= BonusType.Circumstance;
+            featName ??= visionTier switch
+            {
+                1 => "Low-light Vision",
+                2 => "Darkvision",
+                3 => "Greater Darkvision",
+                _ => "UNKNOWN VISION TIER"
+            };
+            featDescription ??= $"You have a {(bonus < 0 ? "-" : "+")}{bonus} {type.Value.ToStringOrTechnical().ToLower()} {(bonus < 0 ? "penalty" : "bonus")} to your AC and saving throws against effects with the light trait.{(visionTier == 3 ? " On a successful save against a light effect, you critically succeed." : null)}";
+            QEffect vision = new QEffect(featName, featDescription)
+            {
+                BonusToDefenses = (qfThis, action, def) =>
+                    action?.HasTrait(Trait.Light) is true
+                    && (def.IsSavingThrow() || def is Defense.AC)
+                        ? new Bonus(bonus.Value, type.Value, qfThis.Name?.ToLower().Capitalize() ?? featName)
+                        : null
+            };
+
+            if (visionTier == 3)
+                vision.AdjustSavingThrowCheckResult = (_, _, action, result) =>
+                    action.HasTrait(Trait.Light)
+                    && result == CheckResult.Success
+                        ? CheckResult.CriticalSuccess
+                        : result;
+
+            return vision;
+        }
+        
+        /// <summary>
+        /// Creates an innate QEffect for imprecise scent, including a Sewers encounter easter egg.
+        /// </summary>
+        /// <param name="featName">The name of the ability on your stat block. If null, this is "Imprecise Scent".</param>
+        /// <param name="featDescription">The short description of the ability on your stat block. If null, this describes your imprecise scent using your range value.</param>
+        /// <param name="range">The range of the imprecise scent in squares. If null, this is 30 feet (6 tiles).</param>
+        /// <param name="isFamiliar">Whether the ability comes from you or from your familiar (only affects the Sewers encounter easter egg dialog, has no mechanical impact).</param>
+        public static QEffect ImpreciseScent(
+            string? featName = null,
+            string? featDescription = null,
+            int? range = null,
+            bool isFamiliar = false)
+        {
+            featName ??= "Imprecise Scent";
+            featDescription ??= $"You detect creatures within {range * 5} feet using your imprecise scent.";
+            range ??= 6;
+            return new QEffect(featName, featDescription)
+            {
+                Tag = (int)range,
+                StateCheck = qfThis =>
+                {
+                    if (qfThis.Owner.HasEffect(QEffectId.Unconscious))
+                        return;
+                    int innerRange = (int)qfThis.Tag!;
+                    qfThis.Owner.Battle.AllCreatures
+                        .Where(cr =>
+                            cr.EnemyOf(qfThis.Owner) && cr.DistanceTo(qfThis.Owner) <= innerRange)
+                        .ForEach(cr => cr.DetectionStatus.Undetected = false);
+                },
+                StartOfCombat = async qfThis =>
+                {
+                    if (!qfThis.Owner.Battle.Encounter.Name?.ToLower().Contains("sewers") ?? true)
+                    {
+                        qfThis.StartOfCombat = null;
+                        return;
+                    }
+
+                    int innerRange = (int)qfThis.Tag!;
+                    int reducedRange = innerRange / 2;
+                    qfThis.Description = qfThis.Description!.Replace(
+                        (innerRange*5).ToString(),
+                        $"{{Red}}{reducedRange * 5}{{/Red}}"
+                    );
+                    qfThis.Tag = reducedRange;
+
+                    qfThis.Owner.AddQEffect(new QEffect()
+                    {
+                        StartOfYourPrimaryTurn = async (qfThis2, self) =>
+                        {
+                            qfThis2.ExpiresAt = ExpirationCondition.Immediately;
+                            Sfxs.Play(SfxName.Unallowed);
+                            await self.Battle.Cinematics.ShowQuickBubble(
+                                self,
+                                $$"""
+                                  {b}{{qfThis.Name}}{/b}
+                                  This foul smell is messing with my{{(isFamiliar ? " familiar's" : null)}} nose. I can only detect creatures using {{(isFamiliar ? "their" : "my")}} imprecise scent from {Red}{{(reducedRange * 5)}} feet away{/Red}.
+                                  """,
+                                5000);
+                        },
+                    });
+                },
+            };
         }
     }
 

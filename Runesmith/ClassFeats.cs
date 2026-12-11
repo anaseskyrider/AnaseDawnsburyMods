@@ -129,10 +129,11 @@ public static class ClassFeats
                     
                     CombatAction engravingStrike = qfFeat.Owner.CreateStrike(
                             item, -1, strikeMods)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Engraving Strike",
                             ModData.Illustrations.TraceRune,
-                            false)
+                            false,
+                            item)
                         .WithActionCost(1)
                         .WithExtraTrait(0, ModData.ModTrait)
                         .WithExtraTrait(Trait.Flourish)
@@ -295,10 +296,11 @@ public static class ClassFeats
                     
                     CombatAction remoteDet = qfFeat.Owner.CreateStrike(
                             item, -1, strikeMods)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Remote Detonation",
                             ModData.Illustrations.InvokeRune,
-                            false)
+                            false,
+                            item)
                         .WithActionCost(1)
                         .WithExtraTrait(0, ModData.ModTrait)
                         .WithExtraTrait(Trait.Flourish)
@@ -955,10 +957,11 @@ public static class ClassFeats
                                 .WithAdditionalRequirementOnCaster(self => 
                                     strike.CanBeginToUse(self)))
                         .WithActionCost(2)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Pattern Flight",
                             ModData.Illustrations.TraceRune,
-                            false)
+                            false,
+                            item)
                         .WithEffectOnChosenTargets(async (action, caster, lineTargets) =>
                         {
                             List<Creature> validStrikes = lineTargets
@@ -4236,10 +4239,11 @@ public static class ClassFeats
                             -1,
                             thrown,
                             strikeMods)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Unerring Runic Attraction",
                             IllustrationName.TargetSheet,
-                            thrown)
+                            thrown,
+                            item)
                         .WithExtraTrait(0, ModData.ModTrait)
                         .WithDescription(StrikeRules.CreateBasicStrikeDescription4(
                             strikeMods,
