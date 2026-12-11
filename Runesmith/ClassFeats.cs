@@ -35,6 +35,7 @@ using Dawnsbury.Display;
 using Dawnsbury.Display.Controls.Portraits;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.Display.Text;
+using Dawnsbury.IO;
 using Dawnsbury.Modding;
 using Dawnsbury.Mods.RunesmithClass.RuneRules;
 using Dawnsbury.Mods.RunesmithClass.TargetingRequirements;
@@ -589,7 +590,7 @@ public static class ClassFeats
                 """,
                 [Trait.Runesmith])
             .WithPermanentQEffect(
-                "Your hammer/knife/pick Strikes deal +1 fire damage to bearers of your runes. Your Crafting checks gain these weapons' item bonus to hit.",
+                $"Your hammer/knife/pick Strikes deal +1 fire damage{(PlayerProfile.Instance.IsBooleanOptionEnabled(ModData.BooleanOptions.RunesmithBuffs) ? " per weapon die" : null)} to bearers of your runes. Your Crafting checks gain these weapons' item bonus to hit.",
                 qfFeat =>
                 {
                     qfFeat.AddExtraKindedDamageOnStrike = (action, target) =>
@@ -599,7 +600,11 @@ public static class ClassFeats
                             || !DrawnRune.IsARuneBearer(action.Owner, target))
                             return null;
                         return new KindedDamage(
-                            DiceFormula.FromText("1", "Smithing Weapons"),
+                            DiceFormula.FromText(
+                                (PlayerProfile.Instance.IsBooleanOptionEnabled(ModData.BooleanOptions.RunesmithBuffs)
+                                    ? action.Item.WeaponProperties?.DamageDieCount ?? 1
+                                    : 1).ToString(),
+                                "Smithing Weapons"),
                             DamageKind.Fire);
                     };
                     qfFeat.BonusToSkillChecks = (skill, action, _) =>
@@ -2649,7 +2654,7 @@ public static class ClassFeats
                                             .ToArray(),
                                         item =>
                                         {
-                                            (Item heldItem, Item rune) = ((Item Weapon, Item Rune))item.Tag!;
+                                            (Item heldItem, Item _) = ((Item Weapon, Item Rune))item.Tag!;
                                             return new ComboBoxInformation(
                                                 item.Illustration,
                                                 item.Nickname ?? item.Name,

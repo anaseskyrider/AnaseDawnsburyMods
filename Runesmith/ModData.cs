@@ -53,6 +53,7 @@ public static class ModData
         //public const string HideRuneDialogs = "RunesmithPlaytest.HideRuneDialogs"; // Unused, but kept just in case.
         public static string UnrestrictedTrace = null!;
         public static string UnrestrictedInvocation = null!;
+        public static string RunesmithBuffs = null!;
         
         public static void Initialize()
         {
@@ -77,6 +78,20 @@ public static class ModData
                 {b}Examples{/b}
                 • You have {b}Vital Compound Invocation {icon:Action}{/b} and an ally needs healing, so you invoke Esvadir without an adjacent enemy.
                 • An ally has been dominated and your etched Holtrik is increasing their AC, so you invoke it while their shield is already raised to get rid of it.
+                """,
+                false);
+
+            RunesmithBuffs = RegisterBooleanOption(
+                ID_PREPEND + "RunesmithBuffs",
+                "Runesmith: Enable Buffs",
+                """
+                Enabling this option applies buffs to the runesmith class chassis.
+                
+                (RESTART REQUIRED)
+
+                {b}More Runes{/b} At levels 3, 7, 11, 15, and 19, add 1 additional rune to your repertoire.
+                {b}More Damage{/b} (Potent Runes) As a level 3 class feature, you gain a +2 untyped bonus to damage dealt by your runes' invocations. This increases by another 2 every time your proficiency in runesmith class DC increases {i}(levels 7, 15, and 19){/i}.
+                {b}Smithing Weapons{/b} The bonus fire damage is increased from 1, to 1 point per weapon damage die.
                 """,
                 false);
         }
@@ -111,6 +126,8 @@ public static class ModData
         public static readonly FeatName InvokeRune = ModManager.RegisterFeatName(ID_PREPEND+"InvokeRune", "Invoke Rune {icon:Action}");
         
         public static readonly FeatName EtchRune = ModManager.RegisterFeatName(ID_PREPEND+"EtchRune", "Etch Rune");
+        
+        public static readonly FeatName PotentRunes = ModManager.RegisterFeatName(ID_PREPEND+"PotentRunes", "Potent Runes");
         
         public static readonly FeatName RunicCrafter = ModManager.RegisterFeatName(ID_PREPEND+"RunicCrafter", "Runic Crafter");
         

@@ -75,6 +75,8 @@ public static class Runesmith
             {
                 // Features are listed in the order added for each level //
                 cf.AddFeature(2, ClassFeature.FromFeat(ModData.FeatNames.RunicCrafter));
+                if (PlayerProfile.Instance.IsBooleanOptionEnabled(ModData.BooleanOptions.RunesmithBuffs))
+                    cf.AddFeature(3, ClassFeature.FromFeat(ModData.FeatNames.PotentRunes));
                 cf.AddFeature(5, new ClassFeature(
                         "Expert in weapons",
                         "unarmed, simple, martial")
@@ -155,6 +157,25 @@ public static class Runesmith
                         .WithOnSheet(values =>
                             RunicRepertoireTag.GetRepertoire(values)?.IncreaseEtchLimit(values.CurrentLevel)));
                 }
+                
+                // Homebrew: Additional known runes
+                // Levels 3, 7, 11, 15, 19
+                if (PlayerProfile.Instance.IsBooleanOptionEnabled(ModData.BooleanOptions.RunesmithBuffs))
+                    for (int lv = 3; lv <= 20; lv+=4)
+                    {
+                        // Starting at 1 at level 1, every 4 levels, add 4 to the number.
+                        string levelName = "level " + (((lv / 4) * 4) + 1);
+                        cf.AddFeature(lv, new ClassFeature("1 additional rune known", levelName)
+                            .WithOnSheet(values =>
+                            {
+                                RunicRepertoireTag.AddRuneSelectionOption(
+                                    values,
+                                    $"RunesmithRepertoireLevel{values.CurrentLevel}Runes",
+                                    $"Level {values.CurrentLevel} Bonus Rune",
+                                    values.CurrentLevel,
+                                    1);
+                            }));
+                    }
             })
             .WithOnSheet(values =>
             {
@@ -466,6 +487,34 @@ public static class Runesmith
                 [], null)
             .WithOnCreature(RunicCrafterEffect)
             .WithLevel(2);
+        
+        // Homebrew: Potent Runes
+        yield return new Feat(
+                ModData.FeatNames.PotentRunes,
+                "You've learned to unlock the inherent potency deep within your runic magic.",
+                "You have a +2 untyped bonus to the damage dealt by your runes' invocations. This increases to +4 at level 7, +6 at level 15, and +8 at level 19.",
+                [Trait.Homebrew], null)
+            // I don't want this to be visible on the sheet as it just takes up too much space.
+            .WithOnCreature(self => new QEffect()
+            {
+                // Apply to an invocation action's damage
+                BonusToDamage = (qfThis, action, _) =>
+                    (action.HasTrait(Trait.Invocation)
+                     || action.ActionId == ModData.ActionIds.InvokeRune)
+                    && (action.Tag as RuneActionTag)?.ChosenDrawnRune is not null
+                        ? new Bonus(
+                            qfThis.Owner.Level switch
+                            {
+                                > 18 => 8, // 19+
+                                > 14 => 6, // 15+
+                                > 6 => 4, // 7+
+                                _ => 2 // 3+
+                            },
+                            BonusType.Untyped, // Untyped doesn't conflict with Ur-.
+                            "Potent Runes")
+                        : null
+            })
+            .WithLevel(3);
         
         // Runic Optimization
         yield return new Feat(
