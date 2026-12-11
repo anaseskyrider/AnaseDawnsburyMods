@@ -678,8 +678,8 @@ public static class ModData
         
         public static void Initialize()
         {
-            TraceRune = ModManager.SafelyRegisterEnumMember<SubmenuId>("TraceRune");
-            FortifyingKnock = ModManager.SafelyRegisterEnumMember<SubmenuId>("FortifyingKnock");
+            TraceRune = ModManager.SafelyRegisterEnumMember<SubmenuId>("Trace Rune");
+            FortifyingKnock = ModManager.SafelyRegisterEnumMember<SubmenuId>("Fortifying Knock");
         }
     }
     
