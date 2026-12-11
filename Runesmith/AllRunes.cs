@@ -2516,7 +2516,7 @@ public static class AllRunes
                                                 return null;
 
                                             Bonus urBonus = new Bonus(bonusAmount, BonusType.Status,
-                                                "Ur, Diacritic Rune of Intensity");
+                                                rune.FullName);
 
                                             // Apply to an invocation action's damage
                                             if ((action.HasTrait(Trait.Invocation)
