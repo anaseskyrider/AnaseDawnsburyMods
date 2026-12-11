@@ -836,7 +836,7 @@ public static class Runesmith
                         // The goodness is the highest 2 of all simple, usable invoke actions
                         return DrawnRune.GetAllDrawnRunes(self)
                             .Where(dr =>
-                                DrawnRune.IsInvokeableRune(self, dr)
+                                DrawnRune.IsInvokableRune(self, dr)
                                 && self.DistanceTo(dr.Owner) <= range
                                 && self.HasLineOfEffectTo(dr.Owner) < CoverKind.Blocked)
                             .Select(dr =>
@@ -916,7 +916,7 @@ public static class Runesmith
             return DrawnRune.GetAllDrawnRunes(caster)
                 .Where(dr =>
                     dr.Owner.DistanceTo(caster) <= range
-                    && DrawnRune.IsInvokeableRune(caster, dr))
+                    && DrawnRune.IsInvokableRune(caster, dr))
                 .ToList()
                 .Count;
         }

@@ -66,7 +66,7 @@ public static class ClassFeats
             {
                 Trait origin = Trait.Runesmith;
                 values.SetProficiency(Trait.Spell, Proficiency.Trained);
-                InnateSpells innates = values.InnateSpells.GetOrCreate(
+                values.InnateSpells.GetOrCreate(
                     origin,
                     // Ease of implementation, the tradition is always arcane
                     () => new InnateSpells(Trait.Arcane));
@@ -171,7 +171,7 @@ public static class ClassFeats
                             var cache = crTar.CreatureGoodness;
                             crTar.CreatureGoodness = AI.CreateModifiedGoodness((target, self, defender) =>
                             {
-                                // Minimum invokeable rune damage of 1d4, or 2.5 avg.
+                                // Minimum invokable rune damage of 1d4, or 2.5 avg.
                                 // Doesn't account for saving throw accuracy but this
                                 // is a high-value action anyway.
                                 float bonus = self.MaximumSpellRank * 2.5f;
@@ -954,8 +954,7 @@ public static class ClassFeats
                             strike.Description,
                             Target.Line(item.WeaponProperties!.RangeIncrement)
                                 .WithLesserDistanceIsOkay()
-                                .WithAdditionalRequirementOnCaster(self => 
-                                    strike.CanBeginToUse(self)))
+                                .WithAdditionalRequirementOnCaster(strike.CanBeginToUse))
                         .WithActionCost(2)
                         .WithStrikeNameAndIllustrationChange2(
                             "Pattern Flight",
@@ -1000,16 +999,18 @@ public static class ClassFeats
                             
                             strike.WithEffectOnChosenTargets(async (strike2, caster2, strikeTargets) =>
                             {
-                                if (strikeTargets.ChosenCreature is not { } target)
+                                if (strikeTargets.ChosenCreature is not { })
                                     return;
                                 
-                                List<Creature> validTraces = lineTargets
-                                    .ChosenTiles
-                                    .TakeWhile(tile => !strikeCreature.Space.Tiles.Contains(tile))
-                                    .Select(tile => tile.PrimaryOccupant)
-                                    .Append(strikeCreature)
-                                    .WhereNotNull()
-                                    .ToList();
+                                List<Creature> validTraces =
+                                [
+                                    ..lineTargets
+                                        .ChosenTiles
+                                        .TakeWhile(tile => !strikeCreature.Space.Tiles.Contains(tile))
+                                        .Select(tile => tile.PrimaryOccupant)
+                                        .Append(strikeCreature)
+                                        .WhereNotNull()
+                                ];
 
                                 if (await CommonRuneRules.AskToTraceARune(
                                         strike.Owner,
@@ -1025,7 +1026,6 @@ public static class ClassFeats
                                     action.Traits.Remove(Trait.Flourish);
                                     strike.Traits.Remove(Trait.Flourish);
                                     caster.Battle.Log("Pattern Flight converted to a simple Strike.");
-                                    return;
                                 }
                             });
 
@@ -1090,7 +1090,7 @@ public static class ClassFeats
             })
             .WithOnCreature((values, self) =>
             {
-                if (RunicRepertoireTag.GetRepertoire(self) is not { } repertoire)
+                if (RunicRepertoireTag.GetRepertoire(self) is not { })
                     return;
                 if (!values.Tags.TryGetValueAs(RUNIC_TATTOO_KEY, out Rune? rune)
                     || rune is null)
@@ -1116,7 +1116,7 @@ public static class ClassFeats
                     // Etch that rune at the start of combat
                     StartOfCombat = async qfThis =>
                     {
-                        // Invokeable once per day
+                        // Invokable once per day
                         if (qfThis.Owner.PersistentUsedUpResources.UsedUpActions
                             .Contains(ModData.PersistentActions.RUNIC_TATTOO))
                             return;
@@ -1150,7 +1150,7 @@ public static class ClassFeats
                         }
 
                         appliedRune.Id = ModData.QEffectIds.TattooedRune;
-                        // Invokeable once per day
+                        // Invokable once per day
                         appliedRune.AfterInvokingRune += async (drThis, invokeAction, drInvoked) =>
                         {
                             if (drInvoked == drThis)
@@ -1475,9 +1475,7 @@ public static class ClassFeats
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
             })
-            .WithPrerequisite(
-                ModData.FeatNames.RuneSinger,
-                "Rune-Singer");
+            .WithPrerequisite(ModData.FeatNames.RuneSinger, "Rune-Singer")
             .WithInvokeRunePrereq();
         
         // Terrifying Invocation
@@ -1678,13 +1676,14 @@ public static class ClassFeats
                             // for runes that target items or runes. This is how I ensure
                             // that there are legal subtargets on the Creature.
                             var drawTarget = CommonRuneRules.CreateDrawActionTarget(
-                                    chosenRune.Rune, 2, 6);
+                                    chosenRune.Rune, 2);
                             drawTarget.SetOwnerAction(chosenRune.SourceAction!);
 
                             List<Creature> possibleDropoffs = caster.Battle.AllCreatures
                                 /*.Where(cr =>
                                     chosenRune.Rune.DrawProperties.IsLegalTarget(caster, cr))*/
                                 .Where(cr =>
+                                    // ReSharper disable once ConstantConditionalAccessQualifier
                                     drawTarget?.IsLegalTarget(caster, cr)
                                     ?? false)
                                 .ToList();
@@ -3300,9 +3299,7 @@ public static class ClassFeats
                 "You have mastered the art of singing your runes.",
                 $"You can {ModData.FeatNames.TraceRune.ToLink("Trace a Rune")} with song once per round instead of once per encounter.",
                 [Trait.Runesmith])
-            .WithPrerequisite(
-                ModData.FeatNames.RuneSinger,
-                "Rune-Singer")
+            .WithPrerequisite(ModData.FeatNames.RuneSinger, "Rune-Singer")
             .WithPrerequisite(
                 values => values.HasFeat(FeatName.ExpertPerformance),
                 "You must be an expert in Performance.");
@@ -3458,7 +3455,7 @@ public static class ClassFeats
                                 ?.GetKnownRunes(qfThis.Owner)
                                 .Where(rune => rune.InvocationProperties.DealsDamage)
                                 .ToList()
-                            is not {} knownRunes
+                            is not { } knownRunes
                         || knownRunes.Count < 1)
                         return null;
 
@@ -3598,7 +3595,7 @@ public static class ClassFeats
                         return;
 
                     // Make a flat check
-                    (CheckResult result, string rollText, int roll) = Checks.RollFlatCheckWithRoll(11);
+                    (CheckResult result, string _, int roll) = Checks.RollFlatCheckWithRoll(11);
                     result = (CheckResult)Math.Clamp((int)result, (int)CheckResult.Failure, (int)CheckResult.Success);
                     qfThis.Owner.Overhead(
                         $"{((SimpleIllustration)(IllustrationName.BlueD20)).IllustrationAsIconString} {result.GreenifySentenceCaseNoBold()}",
@@ -3961,7 +3958,7 @@ public static class ClassFeats
                                 }
                             };
                             caster.AddQEffect(controller);
-                            Zone canvas = Zone.SpawnStaticAndApply(
+                            Zone.SpawnStaticAndApply(
                                 controller, targets.ChosenTiles,
                                 zone =>
                                 {
@@ -4169,7 +4166,7 @@ public static class ClassFeats
                                             CommonRuneRules.LogNewRune(hengeGate.Owner, runeDrawn.Rune, target, runeDrawn.DrawnOn);
                                         });
                                 caster.AddQEffect(controller);
-                                Zone gateZone = Zone.SpawnStaticAndApply(controller, gateTiles.ToList(), zone =>
+                                Zone.SpawnStaticAndApply(controller, gateTiles.ToList(), zone =>
                                 {
                                     zone.TileEffectCreator = tile =>
                                     {
@@ -4335,9 +4332,7 @@ public static class ClassFeats
                 "You are a once-in-a-generation genius.",
                 "You can Trace a Rune with song at will and at a range of 60 feet.",
                 [Trait.Runesmith])
-            .WithPrerequisite(
-                ModData.FeatNames.ProdigalRuneSinger,
-                "Prodigal Rune-Singer")
+            .WithPrerequisite(ModData.FeatNames.ProdigalRuneSinger, "Prodigal Rune-Singer")
             .WithPrerequisite(
                 values => values.HasFeat(FeatName.LegendaryPerformance),
                 "You must be an expert in Performance.");
@@ -4378,7 +4373,10 @@ public static class ClassFeats
                 ai.GainBonusToAC(
                     CommonShieldRules.GetAC(shield)!.Value
                     + 1 // Always better than standard Raise a Shield
-                    + (rune.Id is RuneId.Holtrik && !self.HasEffect(qf => qf is DrawnRune dr && dr.Rune.Id == RuneId.Holtrik) ? 1 : 0) // Include status bonus from Holtrik
+                    + (rune.Id is RuneId.Holtrik
+                       && !self.HasEffect(qf =>
+                           qf is DrawnRune { Rune.Id: RuneId.Holtrik })
+                        ? 1 : 0) // Include status bonus from Holtrik
                     )));
         
         knockThisRune.Description = CommonRuneRules.StatBlocks
@@ -4563,11 +4561,13 @@ public static class ClassFeats
                     Sfxs.Play(SfxName.OminousActivation);
                     caster.Overhead($"Choose a rune ({i+1}/2)", Color.White);
 
-                    List<Option> awaitableOptions = runeOptions
-                        .Select(pair => pair.Option)
-                        .Append(new CancelOption(true))
-                        .Append(new PassViaButtonOption(" Revert action "))
-                        .ToList();
+                    List<Option> awaitableOptions =
+                    [
+                        .. runeOptions
+                            .Select(pair => pair.Option),
+                        new CancelOption(true),
+                        new PassViaButtonOption(" Revert action ")
+                    ];
                     
                     // Select an invocation
                     Option chosenOption = (await caster.Battle.SendRequest(
