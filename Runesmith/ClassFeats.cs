@@ -1848,31 +1848,38 @@ public static class ClassFeats
                                                 $"Trace a diacritic Rune on {runeName}.",
                                                 action.Illustration,
                                                 qfBuff.Owner,
-                                                async () =>
-                                                {
-                                                    if (await CommonRuneRules.AskToTraceARune(
-                                                            qfBuff.Owner,
-                                                            runeFilter: legalDiacritics.Contains,
-                                                            targetFilter: cr => cr == dr.Owner,
-                                                            canBeCanceled: true,
-                                                            adjustAction: diacriticTrace =>
-                                                            {
-                                                                (diacriticTrace.Tag as RuneActionTag)?.ChosenDrawnRune =
-                                                                    dr;
-                                                                diacriticTrace.WithAdjustTarget<CreatureTarget>(crTar =>
-                                                                    crTar.CreatureTargetingRequirements.RemoveAll(req =>
-                                                                        req is MaximumRangeCreatureTargetingRequirement));
-                                                            })
-                                                        is not null or CancelOption or PassViaButtonOption)
-                                                    {
-                                                        qfBuff.ExpiresAt = ExpirationCondition.Immediately;
-                                                        qfThis.UsedUpPermanently = true;
-                                                    }
-                                                })
+                                                async () => {})
                                             // Free action isn't triggered.
                                             // This is a bonus effect you choose to use.
                                             .WithDoesNotCountAsYourTriggerResponse()
                                             .WithTriggerReason($"You Traced {runeName} on {runeTarget}.");
+
+                                        reactOpt.Action = async () =>
+                                        {
+                                            if (await CommonRuneRules.AskToTraceARune(
+                                                    qfBuff.Owner,
+                                                    runeFilter: legalDiacritics.Contains,
+                                                    targetFilter: cr => cr == dr.Owner,
+                                                    canBeCanceled: true,
+                                                    adjustAction: diacriticTrace =>
+                                                    {
+                                                        (diacriticTrace.Tag as RuneActionTag)?.ChosenDrawnRune =
+                                                            dr;
+                                                        diacriticTrace.WithAdjustTarget<CreatureTarget>(crTar =>
+                                                            crTar.CreatureTargetingRequirements.RemoveAll(req =>
+                                                                req is MaximumRangeCreatureTargetingRequirement));
+                                                    })
+                                                is null or CancelOption or PassViaButtonOption)
+                                            {
+                                                return false;
+                                            }
+                                            else
+                                            {
+                                                qfBuff.ExpiresAt = ExpirationCondition.Immediately;
+                                                qfThis.UsedUpPermanently = true;
+                                                return true;
+                                            }
+                                        };
 
                                         return reactOpt;
                                     },
