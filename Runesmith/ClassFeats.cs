@@ -370,6 +370,7 @@ public static class ClassFeats
                     return remoteDet;
                 };
             })
+            .WithInvokeRunePrereq()
             .WithInappropriateBecauseOfBadInventory(RequiresPhysicalProjectile);
         
         // Rune Ward
@@ -1474,6 +1475,7 @@ public static class ClassFeats
             .WithPrerequisite(
                 ModData.FeatNames.RuneSinger,
                 "Rune-Singer");
+            .WithInvokeRunePrereq();
         
         // Terrifying Invocation
         yield return new TrueFeat(
@@ -1563,6 +1565,7 @@ public static class ClassFeats
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
             })
+            .WithInvokeRunePrereq()
             .WithInappropriateBecauseOfBadInventory((values, inventory) =>
                 values.GetProficiency(Trait.Intimidation)
                     is Proficiency.UntrainedWithLevel
@@ -2276,7 +2279,8 @@ public static class ClassFeats
                     return new ActionPossibility(vci)
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
-            });
+            })
+            .WithInvokeRunePrereq();
         
         // Words, Fly Free
         yield return new TrueFeat(
@@ -2548,6 +2552,7 @@ public static class ClassFeats
                 
                 OptionalDependencies.FinishEdifyingTrace(qfFeat);
             })
+            .WithTraceRunePrereq()
             .WithInappropriateBecauseOfBadInventory((values, _) =>
                 RequiresOneCreatureRune(values)
                 ?? (ModLoader.RecallWeaknessAction is not null
@@ -3117,7 +3122,8 @@ public static class ClassFeats
                     return new ActionPossibility(chain)
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
-            });
+            })
+            .WithInvokeRunePrereq();
         
         // Clashing Compound Invocation
         yield return new TrueFeat(
@@ -3279,7 +3285,8 @@ public static class ClassFeats
                             });
                     }
                 };
-            });
+            })
+            .WithInvokeRunePrereq();
         
         // Overloaded Ammunition
         // PETR: Special ammunition, explosive ammunition
@@ -3395,7 +3402,8 @@ public static class ClassFeats
                     return new ActionPossibility(aci)
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
-            });
+            })
+            .WithInvokeRunePrereq();
         
         // Distant Invocation
         yield return new TrueFeat(
@@ -3619,6 +3627,7 @@ public static class ClassFeats
                     }
                 };
             })
+            .WithTraceRunePrereq()
             .WithInappropriateBecauseOfBadInventory((values, _) => RequiresOneDamagingRune(values));
 
         #endregion
@@ -3762,6 +3771,8 @@ public static class ClassFeats
                     return dance;
                 };
             })
+            .WithTraceRunePrereq()
+            .WithInvokeRunePrereq()
             .WithInappropriateBecauseOfBadInventory(FeatInventoryRequirements.RequiresMeleeWeapon);
 
         // Define the Canvas
@@ -3971,7 +3982,8 @@ public static class ClassFeats
                         ]
                     };
                 };
-            });
+            })
+            .WithTraceRunePrereq();
 
         // Henge Gate
         yield return new TrueFeat(
@@ -4301,10 +4313,11 @@ public static class ClassFeats
 
         // Unbounded Invocations
         yield return new TrueFeat(
-            ModData.FeatNames.UnboundedInvocations, 18,
-            "Your words can shake the very foundations of the world.",
-            "When you Invoke Runes, you can invoke any number of runes within 30 feet instead of just two.",
-            [Trait.Runesmith]);
+                ModData.FeatNames.UnboundedInvocations, 18,
+                "Your words can shake the very foundations of the world.",
+                "When you Invoke Runes, you can invoke any number of runes within 30 feet instead of just two.",
+                [Trait.Runesmith])
+            .WithInvokeRunePrereq();
 
         #endregion
 
@@ -4668,11 +4681,42 @@ public static class ClassFeats
 
     public static TrueFeat WithTraceRunePrereq(this TrueFeat ft)
     {
-        ft.WithPrerequisite(
+        ft.WithPrerequisite(TraceRunePrereq());
+        return ft;
+    }
+    
+    public static Feat WithTraceRunePrereq(this Feat ft)
+    {
+        ft.WithPrerequisite(TraceRunePrereq());
+        return ft;
+    }
+
+    public static TrueFeat WithInvokeRunePrereq(this TrueFeat ft)
+    {
+        ft.WithPrerequisite(InvokeRunePrereq());
+        return ft;
+    }
+    
+    public static Feat WithInvokeRunePrereq(this Feat ft)
+    {
+        ft.WithPrerequisite(InvokeRunePrereq());
+        return ft;
+    }
+
+    public static Prerequisite TraceRunePrereq()
+    {
+        return new Prerequisite(
             values =>
                 values.HasFeat(ModData.FeatNames.TraceRune)
                 || values.HasFeat(ModData.FeatNames.TracingStudies),
-            "You must be able to Trace Runes.");
-        return ft;
+            "You must know the Trace Rune action.");
+    }
+
+    public static Prerequisite InvokeRunePrereq()
+    {
+        return new Prerequisite(
+            values =>
+                values.HasFeat(ModData.FeatNames.InvokeRune),
+            "You must know the Invoke Rune action.");
     }
 }

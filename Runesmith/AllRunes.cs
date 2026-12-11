@@ -2035,7 +2035,8 @@ public static class AllRunes
                 IllustrationName.RunestoneWinged,
                 ModData.Illustrations.InvokeRune,
                 Direction.Southwest))
-            .ToFeat();
+            .ToFeat()
+            .WithInvokeRunePrereq();
         
         // En-, Diacritic Rune of Expansion
         yield return new Rune(
