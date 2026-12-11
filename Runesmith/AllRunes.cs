@@ -4609,12 +4609,17 @@ public static class AllRunes
 
     #endregion
 
+    public static string ToFeatTechnicalName(this Rune rune)
+    {
+        return // Remove the '-' for backwards compatibility with changes
+            $"{ModData.ID_PREPEND}Rune.{rune.WordName.TrimEnd('-')}";
+    }
+
     public static Feat ToFeat(this Rune rune, Action<Feat>? adjustFeat = null)
     {
         Feat runeFeat = new Feat(
                 ModManager.RegisterFeatName(
-                    // Remove the '-' for backwards compatibility with changes
-                    ModData.ID_PREPEND+"Rune."+rune.WordName.TrimEnd('-'),
+                    rune.ToFeatTechnicalName(),
                     rune.FullName),
                 rune.GetFlavorText(null, false),
                 CommonRuneRules.StatBlocks.CreateRuneDescription(

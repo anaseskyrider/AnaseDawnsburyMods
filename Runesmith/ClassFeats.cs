@@ -46,6 +46,7 @@ namespace Dawnsbury.Mods.RunesmithClass;
 public static class ClassFeats
 {
     public const string RUNIC_TATTOO_KEY = "RUNIC_TATTOO";
+    public const string ORBITING_RUNESTONE_KEY = "ORBITING_RUNESTONE";
     
     public static void LoadFeats()
     {
@@ -3451,7 +3452,9 @@ public static class ClassFeats
                 
                 If this damage reduces the runestone to 0 Hit Points, it explodes outward toward the attacker. If the attacker is within 15 feet, the rune etched upon the runestone invokes automatically, applying its invocation effect to the attacker. The attacker is the only one affected by the invocation, even if the rune could normally affect multiple creatures.
                 
-                You can maintain only a single orbiting rune at any given time. If you try to create a second, the first one shatters.
+                The runestone’s magic is capable of maintaining the traced rune for up to 1 minute as it floats around you, instead of its usual duration. You can maintain only a single orbiting rune at any given time; if you try to create a second, the first one shatters.
+                
+                {b}Precombat preparations:{/b} You can choose a rune to have orbiting you at any time outside combat.
                 """,
                 [Trait.Concentrate, Trait.Earth, Trait.Runesmith])
             .WithActionCost(1)
@@ -3459,6 +3462,18 @@ public static class ClassFeats
             {
                 qfFeat.AddToOffenseBlock = qfThis =>
                     qfThis.Name!.WithTag("b") + " [concentrate] Trace a Rune on an orbiting stone. It has 10 HP. Strikes have a 50% chance to hit the stone, and if it's destroyed, the rune is invoked onto the attacker if they're within 15 feet.";
+
+                qfFeat.StartOfCombat = async qfThis =>
+                {
+                    if (qfThis.Owner.PersistentCharacterSheet?.Calculated.GetTag<Rune>(ORBITING_RUNESTONE_KEY)
+                        is not { } preparedOrbit)
+                        return;
+
+                    await qfThis.Owner.Battle.GameLoop.FullCast(
+                        OrbitingRunestone(qfThis.Owner, preparedOrbit)
+                            .WithActionCost(0)
+                            .WithExtraTrait(Trait.DoesNotProvoke));
+                };
                 
                 qfFeat.ProvideSectionIntoSubmenu = (qfThis, submenu) =>
                 {
@@ -3471,7 +3486,7 @@ public static class ClassFeats
                         || knownRunes.Count < 1)
                         return null;
 
-                    CombatAction orbitForDisplay = OrbitingRunestone(null);
+                    CombatAction orbitForDisplay = OrbitingRunestone(qfThis.Owner, null);
                     SubmenuPossibility subMenu = new SubmenuPossibility(
                         orbitForDisplay.Illustration,
                         "Orbiting Runestone")
@@ -3481,7 +3496,7 @@ public static class ClassFeats
                             new PossibilitySection("Orbiting Runestone")
                             {
                                 Possibilities = knownRunes
-                                    .Select(OrbitingRunestone)
+                                    .Select(rune => OrbitingRunestone(qfThis.Owner, rune))
                                     .Select(action => new ActionPossibility(action))
                                     .ToList<Possibility>()
                             }
@@ -3492,108 +3507,6 @@ public static class ClassFeats
                     {
                         Possibilities = [subMenu]
                     };
-
-                    CombatAction OrbitingRunestone(Rune? rune)
-                    {
-                        CombatAction orbit = new CombatAction(
-                                qfThis.Owner,
-                                rune is null
-                                    ? ModData.Illustrations.EtchRune
-                                    : new SuperimposedIllustration(
-                                        ModData.Illustrations.EtchRune,
-                                        new SmallerIllustration(
-                                            rune.Illustration,
-                                            0.666f)),
-                                "Orbiting Runestone" + (rune is not null ? $" ({rune.WordName})" : null),
-                                [ModData.ModTrait, Trait.Concentrate, Trait.Earth, Trait.Runesmith],
-                                $$"""
-                                 {i}You create a runestone that floats around and protects you.{/i}
-                                 
-                                 Trace {{(rune is null ? "a Rune with a damaging invocation on the runestone, even if the rune could not normally be applied to an object" : $"{rune.Illustration.IllustrationAsIconString}{rune.FullName.WithTag("i")} on the runestone".WithColor("Blue"))}}. The runestone has 10 Hit Points.
-
-                                 Each time a creature successfully Strikes you, attempt a DC 11 flat check. On a success, the runestone blocks the attack, so the attack first damages the runestone and then applies any remaining damage to you.
-
-                                 If this damage reduces the runestone to 0 Hit Points, it explodes outward toward the attacker. If the attacker is within 15 feet, the rune etched upon the runestone invokes automatically, applying its invocation effect to the attacker. The attacker is the only one affected by the invocation, even if the rune could normally affect multiple creatures.
-
-                                 You can maintain only a single orbiting rune at any given time. If you try to create a second, the first one shatters.
-                                 """,
-                                Target.Self())
-                            .WithActionCost(1)
-                            /*.WithSoundEffect(SfxName.Abjuration)*/;
-
-                        if (rune is not null)
-                            orbit.WithEffectOnSelf(async (action, caster) =>
-                            {
-                                Item runestone = new Item(ModData.Illustrations.EtchRune, "Orbiting Runestone", Trait.CannotBeHeldInHands, Trait.Worn, Trait.EncounterEphemeral);
-                                caster.CarriedItems.Add(runestone);
-                                CombatAction traceRune = CommonRuneRules
-                                    .CreateTraceAction(caster, rune, 1)
-                                    .WithActionCost(0);
-                                
-                                bool hasManipulate = traceRune.Traits.Remove(Trait.Manipulate);
-
-                                // If the rune failed to apply due to an error, do not raise the shield
-                                if (await CommonRuneRules.DrawRuneOnCreature(
-                                            traceRune, caster, rune, runestone,
-                                            // You can apply illegal runes to yourself
-                                            ignoreUsageRequirements: true,
-                                            // Apply it if the action is not disrupted
-                                            doNotApplyImmediately: true)
-                                        is not { } drawnRunes
-                                    || drawnRunes.LastOrDefault() is not { } drawnRune)
-                                {
-                                    action.RevertRequested = true;
-                                    return;
-                                }
-
-                                // Disrupt it
-                                if (hasManipulate)
-                                {
-                                    CombatAction phantomManipulate = CombatAction.CreateSimple(
-                                            action.Owner, action.Name,
-                                            Trait.Manipulate, Trait.DoNotShowInCombatLog)
-                                        .WithIllustration(action.Illustration)
-                                        .WithActionCost(0);
-                                    await phantomManipulate.Fullcast(phantomManipulate.Owner);
-                                    if (phantomManipulate.Disrupted)
-                                    {
-                                        action.Disrupted = true;
-                                        return;
-                                    }
-                                }
-                                
-                                // Remove existing 
-                                caster.RemoveAllQEffects(qf =>
-                                    qf.Traits.Contains(ModData.Traits.Orbiting));
-
-                                Sfxs.Play(traceRune.SoundEffectName);
-
-                                drawnRune.Traits.Add(ModData.Traits.Orbiting);
-                                drawnRune.DrawnOn = runestone;
-                                drawnRune.DisableRune(true);
-                                // It's okay to do this because Atryl is the only
-                                // rune that uses .Value, and its functionality is
-                                // being suppressed as a runestone.
-                                drawnRune.HideValue = false;
-                                drawnRune.Value = 10;
-                                const string newDescription =
-                                    "{Blue}{b}(Orbiting Runestone){/b}{/Blue} When you are hit with a Strike, attempt a DC 11 flat check. On a success, the runestone blocks the attack, taking the damage. If destroyed, and the attacker is within 15 feet, detonate the rune's invocation effects onto the attacker.";
-                                if (drawnRune.ItemDescriptionGenerator is not null)
-                                    drawnRune.ItemDescriptionGenerator = (_, _) => newDescription;
-                                else
-                                    drawnRune.Description = newDescription;
-                                drawnRune.UpdateDescription();
-                                drawnRune.SpawnsAura = _ => new OrbitingRunestoneAuraAnimation();
-                                drawnRune.DoNotShowUpOverhead = true;
-                                drawnRune.WhenExpires += _ => caster.CarriedItems.Remove(runestone);
-                                
-                                caster.AddQEffect(drawnRune);
-
-                                CommonRuneRules.LogNewRune(caster, drawnRune.Rune, caster, runestone);
-                            });
-
-                        return orbit;
-                    }
                 };
 
                 qfFeat.YouAreDealtDamageEvent = async (qfThis, dEvent) =>
@@ -3638,6 +3551,150 @@ public static class ClassFeats
                         drOrbit.ExpiresAt = ExpirationCondition.Immediately;
                     }
                 };
+
+                return;
+
+                CombatAction OrbitingRunestone(Creature runesmith, Rune? rune)
+                {
+                    CombatAction orbit = new CombatAction(
+                            runesmith,
+                            rune is null
+                                ? ModData.Illustrations.EtchRune
+                                : new SuperimposedIllustration(
+                                    ModData.Illustrations.EtchRune,
+                                    new SmallerIllustration(
+                                        rune.Illustration,
+                                        0.666f)),
+                            "Orbiting Runestone" + (rune is not null ? $" ({rune.WordName})" : null),
+                            [ModData.ModTrait, Trait.Concentrate, Trait.Earth, Trait.Runesmith],
+                            $$"""
+                             {i}You create a runestone that floats around and protects you.{/i}
+                             
+                             Trace {{(rune is null ? "a Rune with a damaging invocation on the runestone, even if the rune could not normally be applied to an object" : $"{rune.Illustration.IllustrationAsIconString}{rune.FullName.WithTag("i")} on the runestone".WithColor("Blue"))}}. The runestone has 10 Hit Points.
+
+                             Each time a creature successfully Strikes you, attempt a DC 11 flat check. On a success, the runestone blocks the attack, so the attack first damages the runestone and then applies any remaining damage to you.
+
+                             If this damage reduces the runestone to 0 Hit Points, it explodes outward toward the attacker. If the attacker is within 15 feet, the rune etched upon the runestone invokes automatically, applying its invocation effect to the attacker. The attacker is the only one affected by the invocation, even if the rune could normally affect multiple creatures.
+
+                             You can maintain only a single orbiting rune at any given time. If you try to create a second, the first one shatters.
+                             """,
+                            Target.Self())
+                        .WithActionCost(1)
+                        /*.WithSoundEffect(SfxName.Abjuration)*/;
+
+                    if (rune is not null)
+                        orbit.WithEffectOnSelf(async (action, caster) =>
+                        {
+                            Item runestone = new Item(
+                                ModData.Illustrations.EtchRune,
+                                "Orbiting Runestone",
+                                Trait.CannotBeHeldInHands, Trait.Worn, Trait.EncounterEphemeral);
+                            caster.CarriedItems.Add(runestone);
+                            
+                            CombatAction traceRune = CommonRuneRules
+                                .CreateTraceAction(caster, rune, 1)
+                                .WithActionCost(0);
+                            
+                            bool hasManipulate = traceRune.Traits.Remove(Trait.Manipulate);
+
+                            // If the rune failed to apply due to an error, do not raise the shield
+                            if (await CommonRuneRules.DrawRuneOnCreature(
+                                        traceRune, caster, rune, runestone,
+                                        // You can apply illegal runes to yourself
+                                        ignoreUsageRequirements: true,
+                                        // Apply it if the action is not disrupted
+                                        doNotApplyImmediately: true)
+                                    is not { } drawnRunes
+                                || drawnRunes.LastOrDefault() is not { } drawnRune)
+                            {
+                                action.RevertRequested = true;
+                                return;
+                            }
+
+                            // Disrupt it
+                            if (hasManipulate)
+                            {
+                                CombatAction phantomManipulate = CombatAction.CreateSimple(
+                                        action.Owner, action.Name,
+                                        Trait.Manipulate, Trait.DoNotShowInCombatLog)
+                                    .WithIllustration(action.Illustration)
+                                    .WithActionCost(0);
+                                await phantomManipulate.Fullcast(phantomManipulate.Owner);
+                                if (phantomManipulate.Disrupted)
+                                {
+                                    action.Disrupted = true;
+                                    return;
+                                }
+                            }
+                            
+                            // Remove existing 
+                            caster.RemoveAllQEffects(qf =>
+                                qf.Traits.Contains(ModData.Traits.Orbiting));
+
+                            Sfxs.Play(traceRune.SoundEffectName);
+
+                            // Modify and apply effect.
+                            drawnRune.WithDrawDuration(ModData.Traits.Orbiting);
+                            drawnRune.DrawnOn = runestone;
+                            drawnRune.DisableRune(true);
+                            // It's okay to do this because Atryl is the only
+                            // rune that uses .Value, and its functionality is
+                            // being suppressed as a runestone.
+                            drawnRune.HideValue = false;
+                            drawnRune.Value = 10;
+                            drawnRune.Name = $"Orbiting Runestone ({drawnRune.Rune.WordName})";
+                            string newDescription =
+                                $"{{Blue}}{{b}}(Orbiting Runestone){{/b}}{{/Blue}} When you are hit with a Strike, attempt a DC 11 flat check. On a success, the runestone blocks the attack, taking the damage. If destroyed, and the attacker is within 15 feet, detonate {drawnRune.ToString()}'s invocation effects onto the attacker.";
+                            if (drawnRune.ItemDescriptionGenerator is not null)
+                                drawnRune.ItemDescriptionGenerator = (_, _) => newDescription;
+                            else if (drawnRune.DiacriticDescriptionGenerator is not null)
+                                drawnRune.DiacriticDescriptionGenerator = (_, _) => newDescription;
+                            else if (drawnRune.DescriptionGenerator is not null)
+                                drawnRune.DescriptionGenerator = _ => newDescription;
+                            else
+                                drawnRune.Description = newDescription;
+                            drawnRune.UpdateDescription();
+                            drawnRune.SpawnsAura = _ => new OrbitingRunestoneAuraAnimation();
+                            drawnRune.DoNotShowUpOverhead = true;
+                            drawnRune.WhenExpires += _ => caster.CarriedItems.Remove(runestone);
+                            
+                            caster.AddQEffect(drawnRune);
+
+                            CommonRuneRules.LogNewRune(caster, drawnRune.Rune, caster, runestone);
+                        });
+
+                    return orbit;
+                }
+            })
+            .WithOnSheet(values =>
+            {
+                if (RunicRepertoireTag.GetRepertoire(values)
+                            ?.GetKnownRunes(values)
+                            .Where(rune => rune.InvocationProperties.DealsDamage)
+                            .ToList()
+                        is not { } knownRunes
+                    || knownRunes.Count < 1)
+                    return;
+                
+                values.AddSelectionOption(new LimitedTextSelectionOption(
+                        "OrbitingRunestonePrecombatPreparation",
+                        "Orbiting Runestone",
+                        SelectionOption.PRECOMBAT_PREPARATIONS_LEVEL,
+                        [
+                            ..knownRunes
+                                .Select(rune =>
+                                    new FeatlikeChoice(
+                                        $"OrbitingRunestone.{rune.ToWordString()}",
+                                        rune.FullName)
+                                    {
+                                        Illustration = rune.Illustration,
+                                        TextCreator = () =>
+                                            $"You gain the benefits of the {rune.ToString().WithLink(rune.ToFeatTechnicalName())} rune as an {ModData.FeatNames.OrbitingRunestone.ToLink("Orbiting Runestone")} at the start of each combat.",
+                                        Apply = values2 =>
+                                            values2.Tags.TryAdd(ORBITING_RUNESTONE_KEY, rune)
+                                    })
+                        ])
+                    .WithIsOptional());
             })
             .WithTraceRunePrereq()
             .WithInappropriateBecauseOfBadInventory((values, _) => RequiresOneDamagingRune(values));
