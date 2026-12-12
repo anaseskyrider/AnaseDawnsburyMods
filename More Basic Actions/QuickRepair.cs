@@ -16,7 +16,6 @@ using Dawnsbury.Display;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.Display.Text;
 using Dawnsbury.Modding;
-using Dawnsbury.Mods.MoreShields;
 
 namespace Dawnsbury.Mods.MoreBasicActions;
 
