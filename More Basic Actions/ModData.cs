@@ -180,7 +180,13 @@ public static class ModData
     public static class Traits
     {
         public static readonly Trait Brace = ModManager.RegisterTrait("Brace", new TraitProperties("Brace", true, "When you Ready to Strike an opponent that moves within your reach, until the start of your next turn Strikes made as part of a reaction with the brace weapon deal an additional 2 precision damage for each weapon damage die it has."));
-        /// This attack is a reactive attack, but it has and contributes to MAP. (Used to differentiate regular Strikes from a Brace weapon with reaction Strikes). 
-        public static readonly Trait ReactiveAttackWithMAP = ModManager.RegisterTrait("ReactiveAttackWithMap");
+        
+        /// <summary>
+        /// From SilchasRuin's Exploration Activities mod.
+        /// </summary>
+        public static readonly Trait ExplorationActivity = ModManager.RegisterTrait("ExplorationActivity", new TraitProperties("Exploration", true));
+
+        public static readonly Trait TreatWounds = ModManager.RegisterTrait(
+            "TreatWounds", new TraitProperties("Treat Wounds", false));
     }
 }
