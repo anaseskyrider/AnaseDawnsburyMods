@@ -1,5 +1,6 @@
 using Dawnsbury.Audio;
 using Dawnsbury.Core;
+using Dawnsbury.Core.Animations.Movement;
 using Dawnsbury.Core.CharacterBuilder.Feats;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb.Specific;
 using Dawnsbury.Core.CombatActions;
@@ -33,7 +34,7 @@ public static class Exploration
                 UsedUpPermanently = false,
                 ProvideContextualAction = qfThis =>
                 {
-                    if (qfThis.Owner.Battle.HostileEnemiesExist)
+                    if (NoPressureMovement.PressureExists(qfThis))
                         return null;
 
                     List<Possibility> activities = [];
@@ -116,7 +117,7 @@ public static class Exploration
                 {
                     // If there are hostile enemies, then flag this effect to allow explorations later.
                     // If there aren't any, then if this is flagged for expiration, remove it.
-                    if (qfThis.Owner.Battle.HostileEnemiesExist
+                    if (NoPressureMovement.PressureExists(qfThis)
                         && qfThis.UsedUpPermanently)
                         qfThis.UsedUpPermanently = false;
                 };
@@ -179,7 +180,7 @@ public static class Exploration
                     {
                         // If there are hostile enemies, then flag this effect for expiration.
                         // If there aren't any, then if this is flagged for expiration, remove it.
-                        if (qfThis.Owner.Battle.HostileEnemiesExist)
+                        if (NoPressureMovement.PressureExists(qfThis))
                             qfThis.UsedUpPermanently = true;
                         else if (qfThis.UsedUpPermanently)
                             qfThis.ExpiresAt = ExpirationCondition.Immediately;
