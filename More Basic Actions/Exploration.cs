@@ -1,4 +1,5 @@
 using Dawnsbury.Audio;
+using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.Animations.Movement;
 using Dawnsbury.Core.CharacterBuilder.Feats;
@@ -31,7 +32,6 @@ public static class Exploration
             cr.AddQEffect(new QEffect()
             {
                 Name = "[MORE BASIC ACTIONS: EXPLORATION ACTIVITY GRANTER]",
-                UsedUpPermanently = false,
                 ProvideContextualAction = qfThis =>
                 {
                     if (NoPressureMovement.PressureExists(qfThis))
@@ -39,6 +39,7 @@ public static class Exploration
 
                     List<Possibility> activities = [];
                     
+                    // Treat Wounds
                     if (qfThis.Owner.Proficiencies.Get(Trait.Medicine) is {} proficiency
                         && qfThis.Owner.CanTakeTrainedOnlyActions(Trait.Medicine))
                     {
@@ -66,15 +67,20 @@ public static class Exploration
                         });
                     }
 
+                    // Refocus
                     if (qfThis.Owner.Spellcasting?.FocusPointsMaximum is > 0)
                     {
                         activities.Add((ActionPossibility)CreateRefocusAction(qfThis.Owner));
                     }
+                    
+                    // Repair
+                    if (QuickRepair.CreateRepairMenu(qfThis.Owner, false) is {} repair)
+                        activities.Add(repair);
 
                     Illustration expIcon = new BagOfIllustrationsIllustration(
                         IllustrationName.HealersTools,
                         IllustrationName.RemoveConfusion,
-                        IllustrationName.Hide);
+                        ModData.Illustrations.Repair);
 
                     if (activities.Count < 1)
                         return null;
@@ -83,6 +89,7 @@ public static class Exploration
                         expIcon,
                         "Exploration Activities")
                     {
+                        SubmenuId = ModData.SubmenuIds.ExplorationActivities,
                         SpellIfAny = CombatAction.CreateSimple(
                             qfThis.Owner,
                             "Exploration Activities",
@@ -94,34 +101,13 @@ public static class Exploration
                         [
                             new PossibilitySection("Exploration Activities")
                             {
+                                PossibilitySectionId = ModData.PossibilitySectionIds.ExplorationActivities,
                                 Possibilities = activities
                             }
                         ]
                     };
-                },
-                AfterYouTakeAction = async (qfThis, action) =>
-                {
-                    if (action.HasTrait(ModData.Traits.ExplorationActivity))
-                        qfThis.UsedUpPermanently = true;
                 }
-            }.With(qf =>
-            {
-                qf.PreventTakingAction = action =>
-                {
-                    if (action.HasTrait(ModData.Traits.ExplorationActivity)
-                        && qf.UsedUpPermanently)
-                        return "One exploration activity per combat";
-                    return null;
-                };
-                qf.StateCheck += qfThis =>
-                {
-                    // If there are hostile enemies, then flag this effect to allow explorations later.
-                    // If there aren't any, then if this is flagged for expiration, remove it.
-                    if (NoPressureMovement.PressureExists(qfThis)
-                        && qfThis.UsedUpPermanently)
-                        qfThis.UsedUpPermanently = false;
-                };
-            }));
+            });
         });
     }
 
@@ -169,7 +155,7 @@ public static class Exploration
         battleMed.Description = battleMed.Description.Replace(
             "the target is then temporarily immune to your Battle Medicine for the rest of the day.",
             "the target is then temporarily immune to your Treat Wounds until the end of the next combat.")
-            + "\n\n{b}Exploration Activity{/b} You can only take one exploration activity after each combat.";
+            + "\n\n{b}Exploration{/b} You can only take one exploration activity after each combat.";
         battleMed.EffectOnOneTarget = Delegates.SmartCombineDelegates(
             battleMed.EffectOnOneTarget,
             async (action, caster, target, result) =>
@@ -185,6 +171,7 @@ public static class Exploration
                         else if (qfThis.UsedUpPermanently)
                             qfThis.ExpiresAt = ExpirationCondition.Immediately;
                     }));
+                caster.AddQEffect(UsedUpExplorationActivities(action));
             });
 
         return battleMed;
@@ -192,18 +179,37 @@ public static class Exploration
 
     public static CombatAction CreateRefocusAction(Creature owner)
     {
+        bool isPsychicRefocus = owner.PersistentCharacterSheet?.Class?.ClassTrait == Trait.Psychic;
+        bool isSorcererRefocus = owner.Spellcasting?.GetSourceByOrigin(Trait.Sorcerer)?.FocusSpells.Count > 0;
+        bool hasGoodFocusSpells = HasGoodDeityFocusSpells(owner);
+        
+        int regainAmount = 1;
+
+        if (isPsychicRefocus)
+            regainAmount++;
+
+        string description = 
+            $$"""
+              {i}With a moment's respite, you attune to your source of magic to replenish yourself.{/i}
+
+              Regain {{S.HeightenedVariable(regainAmount, 1)}} expended focus {{S.PluralizeIf("point", regainAmount)}}.
+
+              {b}Exploration{/b} You can only take one exploration activity after each combat.
+              """;
+
+        if (isPsychicRefocus)
+            description += "\n\n{Blue}{b}Psychic Focus Spells{/b} You regain 2 Focus Points instead of only 1.";
+        if (isSorcererRefocus)
+            description += "\n\n{Blue}{b}Sorcerer Focus Spells{/b} You can take this activity in addition to any other activity.{/Blue}";
+        else if (hasGoodFocusSpells)
+            description += "\n\n{Blue}{b}Good Deific Focus Spells{/b} You can take this activity in addition to the Treat Wounds activity.{/Blue}";
+        
         CombatAction refocus = new CombatAction(
                 owner,
                 IllustrationName.RemoveConfusion,
                 "Refocus",
                 [ModData.ModTrait, ModData.Traits.ExplorationActivity, Trait.Concentrate],
-                """
-                {i}With a moment's respite, you attune to your source of magic to replenish yourself.{/i}
-                
-                Regain 1 expended focus point.
-                
-                {b}Exploration Activity{/b} You can only take one exploration activity after each combat.
-                """,
+                description,
                 Target.Self()
                     .WithAdditionalRestriction(self =>
                         self.Spellcasting?.FocusPointsMaximum is > 0
@@ -212,13 +218,81 @@ public static class Exploration
                                 : "Maximum focus points"
                             : "No focus point pool"))
             .WithActionCost(0)
+            .WithActionId(ModData.ActionIds.Refocus)
             .WithSoundEffect(SfxName.Bless)
             .WithEffectOnSelf(async (action, caster) =>
             {
-                caster.Battle.Log($"{caster.Name} refocuses (1 focus point recovered).");
-                caster.Spellcasting?.FocusPoints += 1;
+                if (caster.Spellcasting is not { } spellcasting)
+                    return;
+                
+                int regained = Math.Min(
+                    regainAmount,
+                    spellcasting.FocusPointsMaximum - spellcasting.FocusPoints);
+                caster.Battle.Log($"{caster.Name} refocuses ({regained} focus {S.PluralizeIf("point", regained)} recovered).");
+                spellcasting.FocusPoints += regained;
+                caster.AddQEffect(UsedUpExplorationActivities(action));
             });
 
         return refocus;
+    }
+
+    public static QEffect UsedUpExplorationActivities(CombatAction takenActivity)
+    {
+        Func<CombatAction, bool>? exceptions = null;
+        
+        // Sorcerers can take any activity and refocus
+        if (takenActivity.Owner.Spellcasting?.GetSourceByOrigin(Trait.Sorcerer)?.FocusSpells.Count > 0)
+        {
+            if (takenActivity.ActionId == ModData.ActionIds.Refocus)
+                exceptions = action => action.ActionId != ModData.ActionIds.Refocus;
+            else
+                exceptions = action => action.ActionId == ModData.ActionIds.Refocus;
+        }
+        // Clerics of a good deity can heal and refocus
+        else if (HasGoodDeityFocusSpells(takenActivity.Owner))
+        {
+            if (takenActivity.HasTrait(ModData.Traits.TreatWounds))
+                exceptions = action => action.ActionId == ModData.ActionIds.Refocus;
+            if (takenActivity.ActionId == ModData.ActionIds.Refocus)
+                exceptions = action => action.HasTrait(ModData.Traits.TreatWounds);
+        }
+        
+        QEffect preventQf = new QEffect()
+        {
+            Name = "[MORE BASIC ACTIONS: PREVENT EXPLORATION ACTIVITIES]",
+            StateCheck = qfThis =>
+            {
+                // Activities are normally only usable when pressure doesn't exist.
+                // If pressure ever suddenly exists, remove this so that it's available
+                // at the end of the next fight.
+                if (NoPressureMovement.PressureExists(qfThis))
+                    qfThis.ExpiresAt = ExpirationCondition.Immediately;
+            }
+        };
+        preventQf.PreventTakingAction = action =>
+        {
+            if (!action.HasTrait(ModData.Traits.ExplorationActivity))
+                return null;
+
+            // Allow exceptions, if any.
+            if (exceptions?.Invoke(action) ?? false)
+                return null;
+            
+            return "One exploration activity per combat";
+        };
+
+        return preventQf;
+    }
+
+    public static bool HasGoodDeityFocusSpells(Creature caster)
+    {
+        return caster.PersistentCharacterSheet?.Calculated.Deity is { } deity
+               && deity.AllowedAlignments.ContainsOneOf([
+                   NineCornerAlignment.LawfulGood, NineCornerAlignment.NeutralGood, NineCornerAlignment.ChaoticGood
+               ])
+               && deity.AllowedFonts.Contains(FeatName.HealingFont)
+               && (caster.PersistentCharacterSheet.Calculated.AllFeats.Any(feat =>
+                   feat.HasTrait(Trait.ClericDomain))
+                   || caster.Spellcasting?.GetSourceByOrigin(Trait.Champion)?.FocusSpells.Count > 0);
     }
 }
