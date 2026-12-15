@@ -1,7 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.Animations.Movement;
+using Dawnsbury.Core.CharacterBuilder;
 using Dawnsbury.Core.CharacterBuilder.Feats;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb.Specific;
 using Dawnsbury.Core.CombatActions;
@@ -96,7 +98,14 @@ public static class Exploration
                             [ModData.ModTrait, Trait.Homebrew, ModData.Traits.ExplorationActivity])
                             .WithActionCost(0)
                             .WithIllustration(expIcon)
-                            .WithDescription("Once per combat, you can take one exploration activity. This refreshes when a combat ends, but the encounter remains."),
+                            .WithDescription(
+                                """
+                                {i}During exploration mode, you can take a number of activities too slow to be usable during combat.{/i}
+
+                                Once per combat, you can take one exploration activity. You can take another exploration activity whenever a combat ends.
+
+                                Some features allow you to take more than one exploration activity, mainly to be able to Refocus as part of taking another activity.
+                                """),
                         Subsections =
                         [
                             new PossibilitySection("Exploration Activities")
@@ -106,8 +115,89 @@ public static class Exploration
                             }
                         ]
                     };
-                }
-            });
+                },
+                Tag = (List<CombatAction>)[],
+                AfterYouTakeAction = async (qfThis, action) =>
+                {
+                    if (!action.HasTrait(ModData.Traits.ExplorationActivity)
+                        // Make a special exemption for Repair if you have Quick Repair.
+                        || (action.ActionId == ModData.ActionIds.Repair && qfThis.Owner.HasFeat(ModData.FeatNames.QuickRepair)))
+                        return;
+                    (qfThis.Tag as List<CombatAction>)?.Add(action);
+                },
+                StateCheck = qfThis =>
+                {
+                    // Activities are normally only usable when pressure doesn't exist.
+                    // If pressure ever suddenly exists, clear the list so that they're available
+                    // after the end of the next fight.
+                    if (NoPressureMovement.PressureExists(qfThis))
+                        (qfThis.Tag as List<CombatAction>)?.Clear();
+                },
+            }.With(qfThis =>
+                qfThis.PreventTakingAction = action =>
+                {
+                    // Don't bother for non-exploration actions.
+                    if (!action.HasTrait(ModData.Traits.ExplorationActivity)
+                        || qfThis.Tag is not List<CombatAction> activitiesTaken)
+                        return null;
+
+                    // Don't restrict if you've not taken any yet.
+                    if (activitiesTaken.Count == 0)
+                        return null;
+                    
+                    // Make a special exemption for Repair if you have Quick Repair.
+                    bool isRepair = action.ActionId == ModData.ActionIds.Repair; // Whether this activity is to Repair...
+                    if (isRepair && qfThis.Owner.HasFeat(ModData.FeatNames.QuickRepair))
+                        return null;
+                    
+                    // You can never take more than 2 activities.
+                    if (activitiesTaken.Count > 1)
+                        return "Already used an exploration activity";
+                    
+                    // From here:
+                    // Exactly one activity has been taken so far.
+
+                    CombatAction previous = activitiesTaken.First();
+
+                    // Whether that activity was, and this one is, to Refocus...
+                    bool hasRefocused = previous.ActionId == ModData.ActionIds.Refocus;
+                    bool isRefocus = action.ActionId == ModData.ActionIds.Refocus;
+
+                    // You can only Refocus once.
+                    if (hasRefocused && isRefocus)
+                        return "Already refocused";
+
+                    // From here:
+                    // The first activity was either to Refocus and we're comparing another activity,
+                    // or the first activity was something else and we're comparing it to Refocus.
+                    
+                    // Sorcerers can Refocus and take any other activity.
+                    if (HasSorcerousRefocusing(qfThis.Owner))
+                        return null;
+
+                    // Clerics can Refocus and take one limited activity.
+                    if (HasDeificRefocusing(qfThis.Owner, out _, out _))
+                    {
+                        // Whether that activity was, and this one is, to Treat Wounds...
+                        bool hasTreated = previous.HasTrait(ModData.Traits.TreatWounds);
+                        bool isTreat = action.HasTrait(ModData.Traits.TreatWounds);
+
+                        // Good Clerics can Refocus and Treat Wounds
+                        if (HasGoodDeityFocusSpells(qfThis.Owner)
+                            && ((hasTreated && isRefocus) || (hasRefocused && isTreat)))
+                            return null;
+
+                        // Whether that activity was to Repair...
+                        bool hasRepaired = previous.ActionId == ModData.ActionIds.Repair;
+
+                        // Crafting Deities let Clerics Refocus and Repair
+                        if (HasSkilledDeityFocusSpells(qfThis.Owner, Skill.Crafting)
+                            && ((hasRepaired && isRefocus) || (hasRefocused && isRepair)))
+                            return null;
+                    }
+
+                    return "Already used an exploration activity";
+                }));
         });
     }
 
@@ -171,7 +261,6 @@ public static class Exploration
                         else if (qfThis.UsedUpPermanently)
                             qfThis.ExpiresAt = ExpirationCondition.Immediately;
                     }));
-                caster.AddQEffect(UsedUpExplorationActivities(action));
             });
 
         return battleMed;
@@ -182,6 +271,7 @@ public static class Exploration
         bool isPsychicRefocus = owner.PersistentCharacterSheet?.Class?.ClassTrait == Trait.Psychic;
         bool isSorcererRefocus = owner.Spellcasting?.GetSourceByOrigin(Trait.Sorcerer)?.FocusSpells.Count > 0;
         bool hasGoodFocusSpells = HasGoodDeityFocusSpells(owner);
+        bool hasCraftingDeity = HasSkilledDeityFocusSpells(owner, Skill.Crafting);
         
         int regainAmount = 1;
 
@@ -201,8 +291,13 @@ public static class Exploration
             description += "\n\n{Blue}{b}Psychic Focus Spells{/b} You regain 2 Focus Points instead of only 1.";
         if (isSorcererRefocus)
             description += "\n\n{Blue}{b}Sorcerer Focus Spells{/b} You can take this activity in addition to any other activity.{/Blue}";
-        else if (hasGoodFocusSpells)
-            description += "\n\n{Blue}{b}Good Deific Focus Spells{/b} You can take this activity in addition to the Treat Wounds activity.{/Blue}";
+        else
+        {
+            if (hasGoodFocusSpells)
+                description += "\n\n{Blue}{b}Good Deific Focus Spells{/b} You can take this activity in addition to the Treat Wounds activity.{/Blue}";
+            if (hasCraftingDeity)
+                description += "\n\n{Blue}{b}Crafting Deity Focus Spells{/b} You can take this activity in addition to the Repair activity.{/Blue}";
+        }
         
         CombatAction refocus = new CombatAction(
                 owner,
@@ -230,69 +325,56 @@ public static class Exploration
                     spellcasting.FocusPointsMaximum - spellcasting.FocusPoints);
                 caster.Battle.Log($"{caster.Name} refocuses ({regained} focus {S.PluralizeIf("point", regained)} recovered).");
                 spellcasting.FocusPoints += regained;
-                caster.AddQEffect(UsedUpExplorationActivities(action));
             });
 
         return refocus;
     }
 
-    public static QEffect UsedUpExplorationActivities(CombatAction takenActivity)
+    public static bool HasSorcerousRefocusing(Creature caster)
     {
-        Func<CombatAction, bool>? exceptions = null;
-        
-        // Sorcerers can take any activity and refocus
-        if (takenActivity.Owner.Spellcasting?.GetSourceByOrigin(Trait.Sorcerer)?.FocusSpells.Count > 0)
+        return caster.Spellcasting
+            ?.GetSourceByOrigin(Trait.Sorcerer)
+            ?.FocusSpells.Count > 0;
+    }
+    
+    public static bool HasDeificRefocusing(
+        Creature caster,
+        [NotNullWhen(true)]
+        out CharacterSheet? sheet,
+        [NotNullWhen(true)]
+        out DeitySelectionFeat? deity)
+    {
+        if (caster.PersistentCharacterSheet?.Calculated.Deity is null)
         {
-            if (takenActivity.ActionId == ModData.ActionIds.Refocus)
-                exceptions = action => action.ActionId != ModData.ActionIds.Refocus;
-            else
-                exceptions = action => action.ActionId == ModData.ActionIds.Refocus;
+            sheet = null;
+            deity = null;
+            return false;
         }
-        // Clerics of a good deity can heal and refocus
-        else if (HasGoodDeityFocusSpells(takenActivity.Owner))
-        {
-            if (takenActivity.HasTrait(ModData.Traits.TreatWounds))
-                exceptions = action => action.ActionId == ModData.ActionIds.Refocus;
-            if (takenActivity.ActionId == ModData.ActionIds.Refocus)
-                exceptions = action => action.HasTrait(ModData.Traits.TreatWounds);
-        }
-        
-        QEffect preventQf = new QEffect()
-        {
-            Name = "[MORE BASIC ACTIONS: PREVENT EXPLORATION ACTIVITIES]",
-            StateCheck = qfThis =>
-            {
-                // Activities are normally only usable when pressure doesn't exist.
-                // If pressure ever suddenly exists, remove this so that it's available
-                // at the end of the next fight.
-                if (NoPressureMovement.PressureExists(qfThis))
-                    qfThis.ExpiresAt = ExpirationCondition.Immediately;
-            }
-        };
-        preventQf.PreventTakingAction = action =>
-        {
-            if (!action.HasTrait(ModData.Traits.ExplorationActivity))
-                return null;
 
-            // Allow exceptions, if any.
-            if (exceptions?.Invoke(action) ?? false)
-                return null;
-            
-            return "One exploration activity per combat";
-        };
-
-        return preventQf;
+        sheet = caster.PersistentCharacterSheet;
+        deity = caster.PersistentCharacterSheet.Calculated.Deity;
+        return
+            deity is not null
+            && (caster.PersistentCharacterSheet.Calculated.AllFeats.Any(feat =>
+                    feat.HasTrait(Trait.ClericDomain))
+                || caster.Spellcasting?.GetSourceByOrigin(Trait.Champion)?.FocusSpells.Count > 0);
     }
 
     public static bool HasGoodDeityFocusSpells(Creature caster)
     {
-        return caster.PersistentCharacterSheet?.Calculated.Deity is { } deity
+        return HasDeificRefocusing(caster, out CharacterSheet? sheet, out DeitySelectionFeat? deity)
                && deity.AllowedAlignments.ContainsOneOf([
                    NineCornerAlignment.LawfulGood, NineCornerAlignment.NeutralGood, NineCornerAlignment.ChaoticGood
                ])
                && deity.AllowedFonts.Contains(FeatName.HealingFont)
-               && (caster.PersistentCharacterSheet.Calculated.AllFeats.Any(feat =>
-                   feat.HasTrait(Trait.ClericDomain))
+               && (sheet.Calculated.AllFeats.Any(feat =>
+                       feat.HasTrait(Trait.ClericDomain))
                    || caster.Spellcasting?.GetSourceByOrigin(Trait.Champion)?.FocusSpells.Count > 0);
+    }
+
+    public static bool HasSkilledDeityFocusSpells(Creature caster, Skill skill)
+    {
+        return HasDeificRefocusing(caster, out CharacterSheet? sheet, out DeitySelectionFeat? deity)
+               && deity.DivineSkill == skill;
     }
 }
