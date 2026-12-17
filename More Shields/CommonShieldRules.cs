@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb;
@@ -19,14 +18,14 @@ namespace Dawnsbury.Mods.MoreShields;
 
 public static class CommonShieldRules
 {
-    public static readonly ConditionalWeakTable<Item, ShieldProperties> ShieldPropertyList = [];
+    public const string SHIELD_PROPERTIES_PREPEND = "_shieldProperties";
+    public const char SHIELD_PROPERTIES_SEPARATOR = '/';
+    public static ItemModificationKind ShieldPropertiesModification;
 
     public class ShieldProperties
     {
         private int _maxHP;
         private int _hp;
-        
-        public required Item Shield { init; get; }
         
         public int HP
         {
@@ -72,6 +71,82 @@ public static class CommonShieldRules
             }
             get;
         }
+
+        /// <summary>
+        /// Creates a duplicate ShieldProperties using a given shield as the item attached to these properties.
+        /// </summary>
+        /// <param name="shield">Any shield, original or new, to attach to these properties.</param>
+        /// <returns>A new ShieldProperties instance which has yet to be tracked. Use <see cref="CommonShieldRules.extension(Item).AddShieldProperties(ShieldProperties)"/> to add it after duplication.</returns>
+        public ShieldProperties Duplicate()
+        {
+            ShieldProperties newProps = new ShieldProperties()
+            {
+                MaxHP = this.MaxHP,
+                HP = this.HP,
+            };
+            return newProps;
+        }
+
+        public static ItemModification CreateModification(ItemModificationKind kind, ShieldProperties newProps)
+        {
+            // Cache the originals so that this can be added on top.
+            Action<Item, Creature>? cachedWorn = null;
+            Action<Creature, Item>? cachedWielded = null;
+            
+            return new ItemModification(kind)
+            {
+                Tag = newProps,
+                ClearsAtEndOfEncounter = true,
+                ModifyItem = item =>
+                {
+                    if (item.HasTrait(Trait.Worn))
+                    {
+                        cachedWorn = item.OnCreatureWhenWorn;
+                        item.OnCreatureWhenWorn = (shield, cr) =>
+                        {
+                            // Call the original
+                            cachedWorn?.Invoke(shield, cr);
+                            
+                            cr.AddQEffect(new QEffect()
+                            {
+                                StateCheck = qfThis =>
+                                    ShieldStateCheck(qfThis.Owner, shield, null)
+                            });
+                        };
+                    }
+                    else
+                    {
+                        cachedWielded = item.StateCheckWhenWielded;
+                        item.StateCheckWhenWielded = (cr, shield) =>
+                            ShieldStateCheck(cr, shield, cachedWielded);
+                    }
+                },
+                UnmodifyItem = item =>
+                {
+                    if (item.OnCreatureWhenWorn != null)
+                        item.OnCreatureWhenWorn = cachedWorn;
+                    if (item.StateCheckWhenWielded != null)
+                        item.StateCheckWhenWielded = cachedWielded;
+                }
+            };
+            
+            void ShieldStateCheck(Creature cr, Item shield, Action<Creature,Item>? cached)
+            {
+                // Call the original
+                cached?.Invoke(cr, shield);
+
+                // If successfully created, apply Shield Ally.
+                newProps.IsShieldAlly = cr.HasEffect(QEffectId.ShieldAlly);
+
+                // If successfully created, and broken,
+                if (newProps.HP <= 0
+                    // and this feature isn't disabled,
+                    && !PlayerProfile.Instance.IsBooleanOptionEnabled(
+                        ModData.BooleanOptions.ShieldsDontTakeDamage))
+                    // Apply broken effect
+                    cr.AddQEffect(BrokenShield(shield));
+            }
+        }
     }
 
     extension(Item shield)
@@ -80,21 +155,107 @@ public static class CommonShieldRules
         {
             ShieldProperties newProps = new ShieldProperties()
             {
-                Shield = shield,
                 MaxHP = maxHP,
                 HP = maxHP,
             };
-            CommonShieldRules.ShieldPropertyList.TryAdd(shield, newProps);
+            return shield.AddShieldProperties(newProps);
+        }
+
+        public Item AddShieldProperties(ShieldProperties newProps)
+        {
+            if (shield.GetShieldProperties() is null)
+                shield.WithModification(ShieldProperties.CreateModification(ShieldPropertiesModification, newProps));
             return shield;
         }
 
         public ShieldProperties? GetShieldProperties()
         {
-            return CommonShieldRules.ShieldPropertyList
-                .TryGetValue(shield, out ShieldProperties? value)
-                ? value
-                : null;
+            return shield.ItemModifications.FirstOrDefault(mod =>
+                    mod.Kind == ShieldPropertiesModification
+                    && mod.Tag is ShieldProperties)
+                ?.Tag as ShieldProperties;
         }
+
+        public string? DescribeShieldProperties(bool withExtraDetails)
+        {
+            List<string> details = [];
+
+            // AC
+            if (GetAC(shield) is { } acBonus)
+                details.Add("{b}AC{/b} +" + acBonus + (withExtraDetails ? $" {{i}}(Only when you {ModData.Tooltips.ActionRaiseAShield("Raise this Shield")}){{/i}}"
+                    : null)); //+ (item.HasTrait(ModData.Traits.CoverShield) ? " (+4, {i}if you Take Cover behind it{/i})" : null));
+            else
+                return null;
+            
+            // Hardness
+            if (shield.Hardness > 0)
+                details.Add($"{{b}}Hardness{{/b}} {shield.Hardness.ToString()}" + (withExtraDetails ? $" {{i}}(Used for {ModData.Tooltips.ActionShieldBlock("Shield Block {icon:Reaction}")}){{/i}}" : null));
+            else
+                return null;
+            
+            // Current and max HP
+            ShieldProperties? shieldProps = shield.GetShieldProperties();
+            string hp = "{b}HP{/b} ";
+            int maxHP = shieldProps?.MaxHP ?? GetShieldMaxHP(shield);
+            int? curHP = shieldProps?.HP;
+            if (curHP is null && maxHP > 0)
+                curHP = maxHP;
+            if (maxHP > 0
+                && !PlayerProfile.Instance.IsBooleanOptionEnabled(
+                    ModData.BooleanOptions.ShieldsDontTakeDamage))
+            {
+                hp += $"{curHP}/{maxHP}" + (withExtraDetails ? " {i}(Broken at 0 HP){/i}" : null);
+                details.Add(hp);
+            }
+    
+            // Speed penalty
+            int speedPenalty = shield.HasTrait(ModData.Traits.FortressShield)
+                ? -2
+                : shield.HasTrait(Trait.TowerShield)
+                    ? -1
+                    : 0;
+            if (speedPenalty < 0)
+                details.Add("{b}Speed Penalty{/b} " + speedPenalty * 5 + " feet");
+            
+            // Hefty
+            if (shield.HasTrait(ModData.Traits.Hefty14))
+                details.Add("{b}Minimum Strength{/b} 14" + (withExtraDetails ? " {i}(if not met, Raise a Shield takes +1 action){/i}" : null));
+
+            string shieldPropertiesBlock = string.Join("\n", details);
+
+            return string.IsNullOrEmpty(shieldPropertiesBlock) ? null : shieldPropertiesBlock;
+        }
+    }
+
+    public static void Load()
+    {
+        // An item is an object that you can hold in hand or have in inventory.
+        // An item serializes as a registered base item, plus all item modifications. All other properties of the item are discarded during serialization.
+        // When an item is deserialized from a save file or character library, to produce the final item, the item takes the base item, then applies all modifications.
+        // An item serializes as [base_item] if it has no modifications or as [base_item]:[modification1],[modification2],[modification3],... if it has modifications.
+        // When you serialize a modification, you must not use the characters : or , in the serialization or else you may break the item (so the suggestion with colon separators I made above would not work).
+        // When you deserialize a modification, the game loops through all registered modifications and give them each a chance to recognize the serialized string as their own. If they do, they return the modification, otherwise they return null and the game tries a different registered modification type.
+        
+        ShieldPropertiesModification = ItemModifications.RegisterItemModification(
+            "ShieldProperties",
+            mod =>
+            {
+                ShieldProperties props = (ShieldProperties)mod.Tag!;
+                return $"{SHIELD_PROPERTIES_PREPEND}{props.HP}{SHIELD_PROPERTIES_SEPARATOR}{props.MaxHP}";
+            },
+            (data, kind) =>
+            {
+                string tag = data.Substring(SHIELD_PROPERTIES_PREPEND.Length);
+                var split = tag.Split(SHIELD_PROPERTIES_SEPARATOR);
+                
+                ShieldProperties props = new ShieldProperties()
+                {
+                    MaxHP = int.TryParse(split[0], out int maxHP) ? maxHP : 0,
+                    HP = int.TryParse(split[1], out int hp) ? hp : 0,
+                };
+
+                return ShieldProperties.CreateModification(kind, props);
+            });
     }
 
     // These functions relate to shield items and their statistics.
@@ -178,6 +339,49 @@ public static class CommonShieldRules
             return blockables.Where(shield =>
                 shield.HasTrait(Trait.AlwaysOfferShieldBlock))
                 .ToList();
+    }
+    
+    /// <summary>
+    /// Determine the max HP of this shield. For simplicity, there is no BT, and so is half of its normal max.
+    /// </summary>
+    /// <remarks>
+    /// This function has an additive relationship with the engine. Rune-items do not modify the max HP. This should therefore be called after an item is fully constructed, ideally when wielded in combat.
+    /// </remarks>
+    public static int GetShieldMaxHP(Item shield, Creature? wielder = null)
+    {
+        // Base max.
+        // For simplicity, a shield's max HP is its BT.
+        int maxHP = 0;
+        switch (shield.MainTrait)
+        {
+            case Trait.WoodenShield:
+                maxHP = 6; // 12
+                break;
+            case Trait.SteelShield:
+                maxHP = 10; // 20
+                if (shield.ItemName == ItemName.ClockworkShield)
+                    maxHP = 45; // 90 (45)
+                else if (shield.ItemName == ItemName.ClockworkShieldGreater)
+                    maxHP = 65; // 130 (65)
+                break;
+            case Trait.TowerShield:
+                maxHP = 10; // 20
+                break;
+            default:
+                if (shield.MainTrait == ModData.Traits.Buckler)
+                    maxHP = 3; // 6
+                else if (shield.MainTrait == ModData.Traits.FortressShield)
+                    maxHP = 12; // 24
+                else if (shield.MainTrait == ModData.Traits.MeteorShield)
+                    maxHP = 8; // 16
+                else if (shield.MainTrait == ModData.Traits.HeavyRondache)
+                    maxHP = 12; // 24
+                else if (shield.MainTrait == ModData.Traits.CastersTarge)
+                    maxHP = 6; // 12
+                break;
+        }
+
+        return maxHP;
     }
 
     #endregion

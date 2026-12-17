@@ -15,6 +15,7 @@ public class ModLoader
         shieldsHarmony.PatchAll();
         
         ModData.LoadData();
+        CommonShieldRules.Load();
         ShieldModifications.LoadModifications();
         OldShields.Load();
         NewShields.LoadShields();
@@ -55,35 +56,5 @@ public class ModLoader
             Items.ShopItems.RemoveAll(item =>
                 item.Name.Contains("sturdy shield"));
         };
-        
-        // Display shield HPs on character sheet.
-        // Get shield properties generator
-        int defenseIndex =
-            CreatureStatblock.CreatureStatblockSectionGenerators.FindIndex(block => block.Name == "Defense");
-        if (defenseIndex != -1
-            && CreatureStatblock.CreatureStatblockSectionGenerators[defenseIndex] is {} oldDefense)
-        {
-            CreatureStatblock.CreatureStatblockSectionGenerators[defenseIndex] = new CreatureStatblockSectionGenerator(
-                "Defense",
-                cr =>
-                {
-                    string? oldOutput = oldDefense.GenerateText(cr)?.Text;
-                    if (PlayerProfile.Instance.IsBooleanOptionEnabled(
-                            ModData.BooleanOptions.ShieldsDontTakeDamage)
-                        || CommonShieldRules.GetWieldedShields(cr)
-                                .Where(shield => shield.GetShieldProperties() is not null)
-                                .ToList()
-                            is not { Count: > 0 } shields)
-                        return oldOutput;
-                    
-                    string shieldHP = $"{{b}}Shield HP{{/b}} {string.Join(", ",
-                        shields
-                            .Select((Item Shield, CommonShieldRules.ShieldProperties Properties) (shield) =>
-                                (shield, shield.GetShieldProperties()!))
-                            .Select(pair =>
-                                $"{pair.Shield.Illustration.IllustrationAsIconString}{pair.Properties.HP}/{pair.Properties.MaxHP}"))}";
-                    return shieldHP.AddIfNotNull(null, "\n".AddIfNotNull(null, oldOutput));
-                });
-        }
     }
 }

@@ -206,39 +206,42 @@ public static class ModData
     public static class Traits
     {
         /// Hidden technical trait. A light shield grants +1 to AC when raised.
-        public static readonly Trait LightShield = ModManager.RegisterTrait("LightShield",
+        public static readonly Trait LightShield = ModManager.RegisterTrait(
+            "LightShield",
             new TraitProperties("Light Shield", false));
         
         /// Hidden technical trait. A medium shield grants a +2 to AC when raised.
-        public static readonly Trait MediumShield = ModManager.RegisterTrait("MediumShield",
+        public static readonly Trait MediumShield = ModManager.RegisterTrait(
+            "MediumShield",
             new TraitProperties("Medium Shield", false));
         
         /// Hidden technical trait. A heavy shield grants a +3 to AC when raised.
-        public static readonly Trait HeavyShield = ModManager.RegisterTrait("HeavyShield",
+        public static readonly Trait HeavyShield = ModManager.RegisterTrait(
+            "HeavyShield",
             new TraitProperties("Heavy Shield", false));
         
         /// A cover shield allows you to take cover behind it to gain a +4 to AC.
-        public static readonly Trait CoverShield = ModManager.RegisterTrait("CoverShield",
-            new TraitProperties("Cover Shield", true, "While this shield is raised, you can Take Cover to increase its bonus to AC to +4.")
+        public static readonly Trait CoverShield = ModManager.RegisterTrait(
+            "CoverShield",
+            new TraitProperties(
+                "Cover Shield", true,
+                "While this shield is raised, you can Take Cover to increase its bonus to AC to +4.")
             {
                 RelevantForItemBlock = true
             });
         
         /// A worn shield doesn't occupy a hand, but is usually also a light shield and cannot always be raised.
-        public static readonly Trait WornShield = ModManager.RegisterTrait("WornShield",
-            new TraitProperties("Worn Shield", true, "This shield doesn't occupy your hands, but you can't raise it unless you have a free hand or have a hand that's not wielding a weapon.")
-            {
-                BackgroundColor = Color.BurlyWood
-            });
-
-        /// <summary>
-        /// Hidden technical trait. A feat with this trait tells the action possibility generator to make a menu for Raise a Shield instead of just generating the action directly, allowing items to be added to the "Raise shield" menu.
-        /// </summary>
-        [Obsolete("Use QEffect.ProvideBonusRaiseShieldPossibility instead.")]
-        public static readonly Trait ShieldActionFeat = ModManager.RegisterTrait("Shield Action Feat",
-            new TraitProperties("Shield Action Feat", false));
+        public static readonly Trait WornShield = ModManager.RegisterTrait(
+            "WornShield",
+            new TraitProperties(
+                "Worn Shield", true,
+                "This shield doesn't occupy your hands, but you can't raise it unless you have a free hand or have a hand that's not wielding a weapon.")
+                {
+                    BackgroundColor = Color.BurlyWood
+                });
             
-        public static readonly Trait Hefty14 = ModManager.RegisterTrait("Hefty14", 
+        public static readonly Trait Hefty14 = ModManager.RegisterTrait(
+            "Hefty14", 
             new TraitProperties(
                 "Hefty 14",
                 true,

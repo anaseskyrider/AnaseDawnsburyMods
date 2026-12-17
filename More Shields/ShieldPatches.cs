@@ -578,4 +578,56 @@ public static class ShieldPatches
             __result.Item2 = __result.Item2.Replace($"{{b}}{cachedSpeed * 5} feet{{/b}} Final speed", $"{{b}}{__result.Item1 * 5} feet{{/b}} Final speed");
         }
     }
+
+    [HarmonyPatch(typeof(Item), nameof(Item.Duplicate))]
+    internal static class PatchShieldDuplication
+    {
+        internal static void Postfix(Item __instance, ref Item __result)
+        {
+            if (__instance.GetShieldProperties() is not { } props)
+                return;
+
+            CommonShieldRules.ShieldProperties newProps = props.Duplicate();
+            // Remove what was added by the action on each item.
+            __result.WithoutModification(CommonShieldRules.ShieldPropertiesModification);
+            __result.AddShieldProperties(newProps);
+        }
+    }
+
+    [HarmonyPatch(typeof(Item), nameof(Item.DuplicateWithout))]
+    internal static class PatchShieldDuplicationWithout
+    {
+        internal static void Postfix(
+            ItemModificationKind kind,
+            Item __instance, ref Item __result)
+        {
+            if (__instance.GetShieldProperties() is not { } props)
+                return;
+            if (kind == CommonShieldRules.ShieldPropertiesModification)
+                return;
+
+            CommonShieldRules.ShieldProperties newProps = props.Duplicate();
+            // Remove what was added by the action on each item.
+            __result.WithoutModification(CommonShieldRules.ShieldPropertiesModification);
+            __result.AddShieldProperties(newProps);
+        }
+    }
+
+    [HarmonyPatch(typeof(RulesBlock), nameof(RulesBlock.GetItemDescriptionWithoutUsability))]
+    internal static class PatchItemDescription
+    {
+        internal static void Postfix(Item item, ref string __result)
+        {
+            string hardness = $"{{b}}Hardness{{/b}} {item.Hardness}\n";
+            if (!__result.Contains(hardness))
+                return;
+            
+            string? shieldPropertiesBlock = item.DescribeShieldProperties(false);
+
+            if (string.IsNullOrEmpty(shieldPropertiesBlock))
+                return;
+            
+            __result = __result.Replace(hardness, shieldPropertiesBlock);
+        }
+    }
 }
