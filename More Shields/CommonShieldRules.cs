@@ -245,6 +245,9 @@ public static class CommonShieldRules
             },
             (data, kind) =>
             {
+                // Not my modification
+                if (!data.StartsWith(SHIELD_PROPERTIES_PREPEND))
+                    return null;
                 string tag = data.Substring(SHIELD_PROPERTIES_PREPEND.Length);
                 var split = tag.Split(SHIELD_PROPERTIES_SEPARATOR);
                 
