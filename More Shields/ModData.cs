@@ -52,6 +52,7 @@ public static class ModData
     public static class BooleanOptions
     {
         public static string ShieldsDontTakeDamage = null!;
+        public static string PerformAugmentationCheck = null!;
         
         internal static void Initialize()
         {
@@ -60,6 +61,17 @@ public static class ModData
                 "More Shields: Shields Don't Take Damage",
                 "Enabling this option prevents shields from taking damage and being broken by {b}Shield Block {icon:Reaction}{/b}.",
                 false);
+            PerformAugmentationCheck = RegisterBooleanOption(
+                ID_PREPEND+"PerformAugmentationCheck",
+                "More Shields: Perform Obsolete Augmentation Check",
+                """
+                (Requires Restart)
+                
+                Every player character has their items searched to find obsolete Shield Augmentation items and warn the user to update their character sheet.
+
+                Once you've corrected your characters to no longer possess out-dated Shield Augmentations, you can disable this to (slightly) improve performance.
+                """,
+                true);
         }
         
         /// <summary>
@@ -82,6 +94,7 @@ public static class ModData
         public const string MOD_FOLDER = "MoreShieldsAssets/";
         
         public static readonly Illustration DdSun = new ModdedIllustration(MOD_FOLDER+"PatreonSunTransparent.png");
+        public static readonly Illustration Skyrider = new ModdedIllustration(MOD_FOLDER+"Koba Skyrider x20 (Head Square).png");
         
         public static readonly Illustration ShieldBlock = new ModdedIllustration(MOD_FOLDER+"shield_block.png");
         public static readonly Illustration ReactiveShield = new ModdedIllustration(MOD_FOLDER+"reactive_shield.png");
@@ -130,6 +143,13 @@ public static class ModData
 
         public static ItemName ShieldAugmentationBackswing; // GB
         public static ItemName ShieldAugmentationForceful; // GB
+        public static ItemName ShieldAugmentationDisarm; // GB
+        public static ItemName ShieldAugmentationShove; // GB
+        public static ItemName ShieldAugmentationTrip; // GB
+        public static ItemName ShieldAugmentationVersatileP; // GB
+        public static ItemName ShieldAugmentationVersatileS; // GB
+        
+        // Old Augmentations
         public static ItemName ShieldAugmentationManeuverable; // GB
         public static ItemName ShieldAugmentationVersatile; // GB
 
@@ -156,11 +176,23 @@ public static class ModData
     {
         public static RuneKind ShieldPlating;
         public static RuneKind ShieldAugmentation;
+        public static RuneKind ShieldAugmentationOneTraitOnly;
+        public static RuneKind ShieldAugmentationDisarm;
+        public static RuneKind ShieldAugmentationShove;
+        public static RuneKind ShieldAugmentationTrip;
+        public static RuneKind ShieldAugmentationVersatileP;
+        public static RuneKind ShieldAugmentationVersatileS;
         
         internal static void Initialize()
         {
             ShieldPlating = ModManager.SafelyRegisterEnumMember<RuneKind>("ShieldPlating");
             ShieldAugmentation = ModManager.SafelyRegisterEnumMember<RuneKind>("ShieldAugmentation");
+            ShieldAugmentationOneTraitOnly = ModManager.SafelyRegisterEnumMember<RuneKind>("ShieldAugmentationOneTraitOnly");
+            ShieldAugmentationDisarm = ModManager.SafelyRegisterEnumMember<RuneKind>("ShieldAugmentationDisarm");
+            ShieldAugmentationShove = ModManager.SafelyRegisterEnumMember<RuneKind>("ShieldAugmentationShove");
+            ShieldAugmentationTrip = ModManager.SafelyRegisterEnumMember<RuneKind>("ShieldAugmentationTrip");
+            ShieldAugmentationVersatileP = ModManager.SafelyRegisterEnumMember<RuneKind>("ShieldAugmentationVersatileP");
+            ShieldAugmentationVersatileS = ModManager.SafelyRegisterEnumMember<RuneKind>("ShieldAugmentationVersatileS");
         }
     }
     
@@ -250,6 +282,27 @@ public static class ModData
                 Color.BurlyWood,
                 false,
                 false*/));
+
+        /// <summary>
+        /// Hidden technical trait. An item with this trait has been modified with a shield augmentation and shouldn't reduce its damage die size more than once.
+        /// </summary>
+        public static readonly Trait AugmentedShield = ModManager.RegisterTrait(
+            "AugmentedShield",
+            new TraitProperties(
+                "AugmentedShield", false));
+
+        /// <summary>
+        /// An item with RunestoneProperties that possesses this trait should use <see cref="ShieldModifications.WithAttachedItemCanBeAppliedTo"/> to prevent multiple attachments from being applied to the same item.
+        /// </summary>
+        public static readonly Trait Attachment = ModManager.RegisterTrait(
+            "Attachment",
+            new TraitProperties(
+                "Attachment", true,
+                "This item isn't used on its own, but instead is attached to another item.\n\nDrag this over the required item to attach this onto that item.",
+                false,
+                Color.BurlyWood,
+                false,
+                false));
         
         #region Items
         public static readonly Trait FortressShield = ModManager.RegisterTrait("FortressShield",
