@@ -1166,7 +1166,8 @@ public static class GuardianClass
             .WithEffectOnEachTarget(async (action, guardian_2, ally, _) =>
             {
                 // Move enemy back because it's kind of annoying to react to otherwise.
-                await dEvent.Source.FictitiousSingleTileMoveBack();
+                if (dEvent.Source.Space.OccupiesSpace)
+                    await dEvent.Source.FictitiousSingleTileMoveBack();
                 
                 bool canLegallyMove =
                     guardian_2.WouldBeAbleToStride()
