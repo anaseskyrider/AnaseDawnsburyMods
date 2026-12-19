@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
@@ -36,11 +37,11 @@ using Dawnsbury.Modding;
 using Microsoft.Xna.Framework;
 
 namespace Dawnsbury.Mods.MoreBasicActions;
-
 /// <summary>
 /// Anase's library of helpful code functions. Contains a wide array of broadly useful functions rather than specialized logic.
 /// </summary>
 /// <list type="bullet">
+/// <item>v3.3.1: Allow string.AddIfNotNull to follow nullability on the instance. Add string.AppendSubtitle().</item>
 /// <item>v3.3: Add CombatAction.WithStrikeNameAndIllustrationChange2(), CombatAction.WithShortName(), CombatAction.WithOverheadTitle().</item>
 /// <item>v3.2: Add QEffect.ImpreciseScent(), QEffect.LowLightVision().</item>
 /// <item>v3.1: Add CombatAction.WithTemporaryEffectOnCreatures().</item>
@@ -66,7 +67,7 @@ namespace Dawnsbury.Mods.MoreBasicActions;
 /// <item>v1.1: Added int.WithColor(), QEffect.With(), CombatAction.With(), Item.HasAllTraits, Item.HasAnyTraits.</item>
 /// <item>v1.0: Initial.</item>
 /// </list>
-/// <value>v3.2</value>
+/// <value>v3.3.1</value>
 public static class LibraryOfAnase
 {
     extension(Creature cr)
@@ -1167,8 +1168,23 @@ public static class LibraryOfAnase
         }
 
         /// <summary>
+        /// Adds the given string as a subtitle if it's not null.
+        /// </summary>
+        /// <returns>Original string appended with " ({subtitle})"</returns>
+        public string AppendSubtitle(string? subtitle)
+        {
+            if (subtitle is null)
+                return text;
+            return text + $" ({subtitle})";
+        }
+    }
+
+    extension(string? text)
+    {
+        /// <summary>
         /// Conditionally prepend or append text if the source string is not null. Otherwise, return null.
         /// </summary>
+        [return: NotNullIfNotNull(nameof(text))]
         public string? AddIfNotNull(string? prepend, string? append)
         {
             if (string.IsNullOrEmpty(text))

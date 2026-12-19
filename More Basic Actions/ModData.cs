@@ -160,11 +160,13 @@ public static class ModData
     public static class QEffectIds
     {
         public static QEffectId PreparedToAid;
+        public static QEffectId AidPenalty;
         public static QEffectId Readied;
         
         public static void Initialize()
         {
             PreparedToAid = ModManager.SafelyRegisterEnumMember<QEffectId>("Prepared to Aid");
+            AidPenalty = ModManager.SafelyRegisterEnumMember<QEffectId>("Aid Penalty");
             Readied = ModManager.SafelyRegisterEnumMember<QEffectId>("Readied");
         }
     }
@@ -185,14 +187,23 @@ public static class ModData
     
     public static class Traits
     {
-        public static readonly Trait Brace = ModManager.RegisterTrait("Brace", new TraitProperties("Brace", true, "When you Ready to Strike an opponent that moves within your reach, until the start of your next turn Strikes made as part of a reaction with the brace weapon deal an additional 2 precision damage for each weapon damage die it has."));
+        public static readonly Trait AidReaction = ModManager.RegisterTrait(
+            "AidReaction",
+            new TraitProperties("Aid Reaction", false));
+        
+        public static readonly Trait Brace = ModManager.RegisterTrait(
+            "Brace",
+            new TraitProperties("Brace", true, "When you Ready to Strike an opponent that moves within your reach, until the start of your next turn Strikes made as part of a reaction with the brace weapon deal an additional 2 precision damage for each weapon damage die it has."));
         
         /// <summary>
         /// From SilchasRuin's Exploration Activities mod.
         /// </summary>
-        public static readonly Trait ExplorationActivity = ModManager.RegisterTrait("ExplorationActivity", new TraitProperties("Exploration", true));
+        public static readonly Trait ExplorationActivity = ModManager.RegisterTrait(
+            "ExplorationActivity",
+            new TraitProperties("Exploration", true));
 
         public static readonly Trait TreatWounds = ModManager.RegisterTrait(
-            "TreatWounds", new TraitProperties("Treat Wounds", false));
+            "TreatWounds",
+            new TraitProperties("Treat Wounds", false));
     }
 }
