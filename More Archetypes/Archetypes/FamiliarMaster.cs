@@ -44,8 +44,10 @@ public static class FamiliarMaster
         yield return famDed;
         
         // Lv4: Add Enhanced Familiar to Familiar Master
-        yield return ArchetypeFeats.SafelyDuplicateFeatAsArchetypeFeat(
+        TrueFeat enhancedFam = ArchetypeFeats.SafelyDuplicateFeatAsArchetypeFeat(
             FeatName.DawnsburyEnhancedFamiliar, ModData.Traits.FamiliarMaster, 4);
+        ModData.FeatNames.EnhancedFamiliarForFamiliarMaster = enhancedFam.FeatName;
+        yield return enhancedFam;
 
         // Lv4: Overload Familiar (homebrew ability, vaguely replacing Familiar Conduit)
         yield return new TrueFeat(
@@ -299,6 +301,7 @@ public static class FamiliarMaster
                 if (values.Tags[Familiars.FAMILIAR_KEY] is not FamiliarTag { } fTag)
                     return;
                 fTag.FamiliarAbilities += 2;
-            });
+            })
+            .WithPrerequisiteFeatName(ModData.FeatNames.EnhancedFamiliarForFamiliarMaster);
     }
 }

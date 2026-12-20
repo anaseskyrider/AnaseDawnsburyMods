@@ -609,7 +609,7 @@ public static class ModData
             "MutableFamiliar",
             ["Mutable Familiar"]);
         public static readonly FeatName IncredibleFamiliar = ModManager.SafelyRegisterEnumMember<FeatName>(
-            "MoreDedications.Archetype.FamiliarMaster.IncredibleFamiliar",
+            "IncredibleFamiliar",
             ["Incredible Familiar"]);
         
         #endregion

@@ -180,6 +180,7 @@ public static class ModData
         #region Familiar Master
         
         public static FeatName FamiliarMasterDedication; // Value assigned during loading
+        public static FeatName EnhancedFamiliarForFamiliarMaster; // Value assigned during loading
         public static readonly FeatName OverloadFamiliar = ModManager.SafelyRegisterEnumMember<FeatName>(
             "OverloadFamiliar",
             ["Overload Familiar"]);
