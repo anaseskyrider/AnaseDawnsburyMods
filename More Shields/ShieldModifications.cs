@@ -2,10 +2,12 @@ using System.Reflection;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.Creatures;
+using Dawnsbury.Core.Intelligence;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Rules;
 using Dawnsbury.Core.Mechanics.Treasure;
+using Dawnsbury.Core.Mechanics.Treasure.RuneModifiers;
 using Dawnsbury.Display;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.IO;
@@ -269,76 +271,48 @@ public static class ShieldModifications
             technicalName,
             iName =>
             {
-                Action<Creature, Item> whenWielded = (cr, item1) =>
+                Action<Creature, Item> whenWielded = (cr, item) =>
                 {
-                    // If you have a d6 weapon, reduce it to a d4 with an augmentation,
-                    // and increase it to a d6 with a feature, then you can have agile
-                    // shield grip.
+                    item.ProsaicName = item.ProsaicName.Replace("augmented augmented", "augmented");
 
-                    // Agile Shield Grip doesn't modify the item, it sets a flag that
-                    // Strike construction reads, so the item will read as a d6 in its
-                    // properties while Striking with d4 agile.
-                    if (item1.WeaponProperties!.DamageDieSize < 6
-                        /*&& item1.ActiveRunes.Count(rune =>
-                            rune.HasTrait(ModData.Traits.AugmentedShield)
-                            && rune.RuneProperties!.RuneKind.ToStringOrTechnical().Contains("Versatile"))
-                        > 1*/)
-                        cr.AddQEffect(new QEffect()
-                        {
-                            Key = "ShieldAugmentationAgileShieldGripRemover",
-                            ImmuneToCondition = QEffectId.AgileShieldGrip,
-                            PreventTakingAction = action =>
-                                action.Name.ToLower().Contains("agile grip")
-                                    ? "Your shield already does 1d4 damage"
-                                    : null,
-                        });
+                    // Only apply if its damage die was actually reduced
+                    if (!item.HasTrait(ModData.Traits.AugmentedShield))
+                        return;
+                    
+                    // Shields are d6 weapons in DD, acting like they have a shield boss.
+                    // If only one versatile augment is present, it won't have the above trait.
+                    // That is as if the item has a shield spike or some other attachment.
+                    // If the damage die is reduced, that's mutually exclusive with the
+                    // Agile Shield Grip feat, as it requires a d6 shield.
+                    
+                    // So we always prevent the usability of Agile Shield Grip if the damage
+                    // die was reduced, regardless of how much damage you ACTUALLY do with it.
 
-                    /*if (cr.HasEffect(QEffectId.AgileShieldGrip)
-                        && item1.WeaponProperties!.DamageDieSize < 6)
-                        cr.AddQEffect(new QEffect(ExpirationCondition.Ephemeral)
-                        {
-                            Key = "ShieldAugmentationAgileShieldGripRemover",
-                            AdjustStrikeAction = (qfThis, action) =>
-                            {
-                                // Don't adjust shields
-                                if (action.Item?.Traits.Contains(Trait.Shield) != true
-                                    || action.Item.WeaponProperties?.DamageDieSize > 4)
-                                    return;
-
-                                // Remove the agile trait from Agile Shield Grip.
-                                if (action.HasTrait(Trait.Agile)
-                                    && !action.Item.HasTrait(Trait.Agile))
-                                    action.Traits.Remove(Trait.Agile);
-                            }
-                        });*/
+                    // Agile Shield Grip also doesn't modify the item, it sets a flag that
+                    // Strike construction reads. So if you were doing d4s or d6s beforehand,
+                    // it doesn't matter. The reason this is prevented is that shield
+                    // augmentations are mutually exclusive with shield boss/spike, and that
+                    // is required for Agile Shield Grip to apply.
+                    
+                    cr.AddQEffect(new QEffect(ExpirationCondition.Ephemeral)
+                    {
+                        Key = "ShieldAugmentationAgileShieldGripRemover",
+                        ImmuneToCondition = QEffectId.AgileShieldGrip,
+                        PreventTakingAction = action =>
+                            action.Name.ToLower().Contains("agile grip")
+                                ? "Your shield has a damage die-reducing shield augmentation"
+                                : null,
+                        WhenYouAcquireThis = qfThis => qfThis.Owner.RemoveAllQEffects(qf => qf.Id == QEffectId.AgileShieldGrip)
+                    });
                 };
-                /*Action<Item, Creature> whenWorn = (item1, cr) =>
-                {
-                    if (item1.WeaponProperties!.DamageDieSize < 6)
-                        cr.AddQEffect(new QEffect()
-                        {
-                            Key = "ShieldAugmentationAgileShieldGripRemover",
-                            ImmuneToCondition = QEffectId.AgileShieldGrip,
-                            PreventTakingAction = action =>
-                                action.Name.ToLower().Contains("agile grip")
-                                    ? "Your shield already does 1d4 damage"
-                                    : null,
-                        });
-                };*/
-
+                Action<Item, Creature> whenWorn = (item, cr) => whenWielded(cr, item);
+                Action<Item,ItemModification> afterMod = (item, mod) =>
+                    item.ProsaicName = item.ProsaicName.Replace("augmented augmented", "augmented");
                 ItemModification itemMod = new ItemModification(ItemModificationKind.CustomPermanent)
                 {
                     ClearsAtEndOfEncounter = true,
-                    ModifyItem = item1 =>
-                    {
-                        item1.StateCheckWhenWielded += whenWielded;
-                        //item1.OnCreatureWhenWorn += whenWorn;
-                    },
-                    UnmodifyItem = item1 =>
-                    {
-                        item1.StateCheckWhenWielded -= whenWielded;
-                        //item1.OnCreatureWhenWorn -= whenWorn;
-                    }
+                    ModifyItem = item => item.ProsaicName = item.ProsaicName.Replace("augmented augmented", "augmented"),
+                    UnmodifyItem = item => item.ProsaicName = item.ProsaicName.Replace("augmented augmented", "augmented")
                 };
                 
                 Item shieldAugmentation = new Item(
@@ -359,67 +333,66 @@ public static class ShieldModifications
                             bonusTrait == Trait.None
                                 ? "{Red}{b}This item now has partial functionality. Sell this item and use a different shield augmentation instead.{/b}{/Red}"
                                 : baseRulesText,
-                            (rune, item) =>
-                            {
-                                // This is applied before the name is modified, so if you see this name,
-                                // it means there's another augmentation.
-                                if (item.ProsaicName.Contains("augmented"))
-                                {
-                                    item.ProsaicName = item.ProsaicName.Replace("augmented augmented", "augmented");
-                                    var cachedAfterMod = item.AfterModifiedWithModification;
-                                    item.AfterModifiedWithModification = (item1, mod) =>
+                            // Rune is added to item, then each modifier is applied.
+                            // Rune is removed from item, then each modifier is unapplied.
+                            [
+                                new CustomRuneModifier(
+                                    (rune, item) =>
                                     {
-                                        cachedAfterMod?.Invoke(item1, mod);
-                                        item1.ProsaicName = item.ProsaicName.Replace("augmented augmented", "augmented");
-                                    };
-                                }
-                                
+                                        item.AfterModifiedWithModification += afterMod;
+                                        item.ProsaicName = item.ProsaicName.Replace("augmented augmented", "augmented");
+                                        item.WithModification(itemMod);
+                                        
+                                        // Versatile never reduces the damage die on its own. Another augment will handle that.
+                                        if ((rune.RuneProperties!.RuneKind == ModData.RuneKinds.ShieldAugmentationVersatileP
+                                             || rune.RuneProperties.RuneKind == ModData.RuneKinds.ShieldAugmentationVersatileS)
+                                            && item.Runes.Count(otherRune => otherRune.HasTrait(ModData.Traits.AugmentedShield)) < 2)
+                                            return;
+
+                                        // Only apply the trait once and reduce the damage once
+                                        if (!item.HasTrait(ModData.Traits.AugmentedShield))
+                                        {
+                                            item.WeaponProperties?.DamageDieSize =
+                                                DamageDiceUtils.DecreaseDamageDiceByOneStep(item.WeaponProperties.DamageDieSize);
+                                            item.WithExtraTrait(ModData.Traits.AugmentedShield);
+                                        }
+
+                                        if (item.IsWorn)
+                                            item.OnCreatureWhenWorn += whenWorn;
+                                    },
+                                    (rune, item) =>
+                                    {
+                                        item.AfterModifiedWithModification -= afterMod;
+                                        item.ProsaicName = item.ProsaicName.Replace("augmented augmented", "augmented");
+                                        item.WithoutModification(itemMod);
+                                        
+                                        // Versatile never reduces the damage die on its own. Another augment will handle that.
+                                        if ((rune.RuneProperties!.RuneKind == ModData.RuneKinds.ShieldAugmentationVersatileP
+                                             || rune.RuneProperties.RuneKind == ModData.RuneKinds.ShieldAugmentationVersatileS)
+                                            && item.Runes.Count(otherRune => otherRune.HasTrait(ModData.Traits.AugmentedShield)) > 0)
+                                            return;
+                                        
+                                        if (item.HasTrait(ModData.Traits.AugmentedShield))
+                                        {
+                                            item.WeaponProperties?.DamageDieSize =
+                                                DamageDiceUtils.IncreaseDamageDiceByOneStep(item.WeaponProperties.DamageDieSize);
+                                            item.Traits.Remove(ModData.Traits.AugmentedShield);
+                                        }
+                                        
+                                        if (item.IsWorn)
+                                            item.OnCreatureWhenWorn -= whenWorn;
+                                    }),
                                 // Backwards compatibility with old augmentations.
-                                if (bonusTrait == Trait.None)
-                                {
-                                    if (technicalName.Contains("maneuverable"))
-                                        item.Traits.Add(Trait.Trip);
-                                    else if (technicalName.Contains("versatile"))
-                                        item.Traits.Add(Trait.VersatileS);
-                                }
-                                else
-                                    // Apply bonus trait.
-                                    item.Traits.Add(bonusTrait);
-
-                                // Do not reduce damage multiple times, and prevent a singular versatile
-                                // from reducing it at all
-                                if (item.HasTrait(ModData.Traits.AugmentedShield)
-                                    || (humanizedTrait.Contains("versatile")
-                                        && item.Runes.Count(otherRune => otherRune.HasTrait(ModData.Traits.AugmentedShield)) < 2))
-                                    return;
-                                else
-                                    item.Traits.Add(ModData.Traits.AugmentedShield);
-                                
-                                //
-                                // You have at least one augmentation that is allowed to reduce the
-                                // damage size from 6 to 4.
-                                //
-                                
-                                // Reduce the item's size.
-                                item.WeaponProperties?.DamageDieSize =
-                                    DamageDiceUtils.DecreaseDamageDiceByOneStep(item.WeaponProperties.DamageDieSize);
-
-                                
-                                // You can't benefit from Agile Shield Grip if the die size was already a d4.
-                                //item.StateCheckWhenWielded += whenWielded;
-                                //item.OnCreatureWhenWorn += whenWorn;
-                                item.WithModification(itemMod);
-                            })
-                        .WithUnapplyToItem((rune, item) =>
-                        {
-                            //item.StateCheckWhenWielded -= whenWielded;
-                            //item.OnCreatureWhenWorn -= whenWorn;
-                            item.WithoutModification(itemMod);
-                            item.WeaponProperties?.DamageDieSize =
-                                DamageDiceUtils.IncreaseDamageDiceByOneStep(item.WeaponProperties.DamageDieSize);
-                            item.Traits.Remove(ModData.Traits.AugmentedShield);
-                            item.Traits.Remove(bonusTrait);
-                        })
+                                new AddTraitRuneModifier(
+                                    bonusTrait != Trait.None
+                                        ? bonusTrait
+                                        : technicalName.Contains("versatile")
+                                            ? Trait.VersatileS 
+                                            : technicalName.Contains("maneuverable")
+                                                ? Trait.Trip
+                                                : bonusTrait),
+                                new StateCheckWhenWieldedRuneModifier(whenWielded),
+                            ])
                         .WithCanBeAppliedTo((rune, shield) => shield.HasTrait(Trait.Shield)
                                 ? null : "This must be attached to a shield.")
                         .WithAttachedItemCanBeAppliedTo())
