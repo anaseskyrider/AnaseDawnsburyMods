@@ -1148,6 +1148,8 @@ public static class GuardianClass
                 Target.RangedFriend(interceptRange - (canStride ? 0 : 1))
                     .WithAdditionalConditionOnTargetCreature((a,d) =>
                     {
+                        if (dEvent.CombatAction?.ActionId == ActionId.BattleMedicine)
+                            return Usability.NotUsable("Battle Medicine does not trigger Intercept Attack");
                         if (attacker == guardian_1.Battle.Pseudocreature)
                             return Usability.NotUsable("Pseudocreature");
                         if (d != dEvent.TargetCreature)
