@@ -908,7 +908,7 @@ public static class Werecreature
         string benefits = wereShape.DescribeBenefits(owner);
         return new CombatAction(
                 owner,
-                wereShape.HybridIcon ?? (wereShape.AnimalIcon is not null ? new CornerIllustration(wereShape.AnimalIcon, owner.Illustration, Direction.Northeast) : null) ?? wereShape.ActionIcon,
+                CreateHybridIcon(owner, wereShape),
                 "Hybrid Shape",
                 [ModData.ModTrait, Trait.Basic, Trait.Concentrate, Trait.Polymorph, Trait.Primal],
                 $"""
@@ -1067,7 +1067,7 @@ public static class Werecreature
             "Hybrid Shape",
             WERECREATURE_SHAPE_HYBRID,
             wereShape,
-            wereShape.HybridIcon ?? (wereShape.AnimalIcon is not null ? new CornerIllustration(wereShape.AnimalIcon, owner.Illustration, Direction.Northeast) : null) ?? wereShape.ActionIcon,
+            CreateHybridIcon(owner, wereShape),
             benefits);
     }
 
@@ -1078,6 +1078,32 @@ public static class Werecreature
                 IllustrationName.TooltipCircleMark,
                 IllustrationName.GoldTokenBorder256),
             baseIcon);
+    }
+
+    public static Illustration CreateHybridIcon(Creature self, WereShape wereShape)
+    {
+        if (wereShape.HybridIcon is not null)
+            return wereShape.HybridIcon;
+
+        return CreateTwoFaceHybridToken(self, wereShape) ?? CreateCornerHybridToken(self, wereShape);
+    }
+
+    public static Illustration? CreateTwoFaceHybridToken(Creature self, WereShape wereShape)
+    {
+        if (wereShape.AnimalIcon is null)
+            return null;
+        
+        TwoFaceIllustration hybrid = new TwoFaceIllustration(self.Illustration, wereShape.AnimalIcon, self.Illustration);
+
+        return hybrid;
+    }
+
+    public static Illustration CreateCornerHybridToken(Creature self, WereShape wereShape)
+    {
+        return new CornerIllustration(
+            wereShape.AnimalIcon ?? wereShape.ActionIcon,
+            self.Illustration,
+            Direction.Northeast);
     }
 
     public static TrueFeat WithWereShapePrerequisite(this TrueFeat feat, string shapeId)
