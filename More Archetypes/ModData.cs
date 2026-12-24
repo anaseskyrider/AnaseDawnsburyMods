@@ -65,7 +65,11 @@ public static class ModData
             DreadMarshalStance = ModManager.SafelyRegisterEnumMember<ActionId>("DreadMarshalStance");
             InspiringMarshalStance = ModManager.SafelyRegisterEnumMember<ActionId>("InspiringMarshalStance");
             //StrategistStance = ModManager.SafelyRegisterEnumMember<ActionId>("StrategistStance");
+            
+            // Werecreature
             WereShape = ModManager.SafelyRegisterEnumMember<ActionId>("WereShape");
+            
+            // Wrestler
             ElbowBreaker = ModManager.SafelyRegisterEnumMember<ActionId>("ElbowBreaker");
         }
     }
@@ -189,6 +193,7 @@ public static class ModData
         #region Familiar Master
         
         public static FeatName FamiliarMasterDedication; // Value assigned during loading
+        public static FeatName EnhancedFamiliarForFamiliarMaster; // Value assigned during loading
         public static readonly FeatName OverloadFamiliar = ModManager.SafelyRegisterEnumMember<FeatName>(
             "OverloadFamiliar",
             ["Overload Familiar"]);

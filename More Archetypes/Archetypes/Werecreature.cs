@@ -1,9 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
+using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.CharacterBuilder.Feats;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.Common;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb.Archetypes;
+using Dawnsbury.Core.CharacterBuilder.Selections;
+using Dawnsbury.Core.CharacterBuilder.Selections.Options;
 using Dawnsbury.Core.CombatActions;
 using Dawnsbury.Core.Coroutines.Options;
 using Dawnsbury.Core.Coroutines.Requests;
@@ -22,6 +25,7 @@ using Dawnsbury.Core.Possibilities;
 using Dawnsbury.Core.Tiles;
 using Dawnsbury.Display;
 using Dawnsbury.Display.Illustrations;
+using Dawnsbury.Display.Text;
 using Dawnsbury.Modding;
 using Microsoft.Xna.Framework;
 
@@ -30,8 +34,15 @@ namespace Dawnsbury.Mods.MoreArchetypes.Archetypes;
 public static class Werecreature
 {
     public const string UNSPECIFIC_BENEFITS = "You gain a movement speed, unarmed attacks, and potentially other abilities based on your werecreature type. These unarmed attacks are in the brawling group.";
+    
+    // QEffect tags
     public const string WERECREATURE_SHAPE_HYBRID = "WerecreatureHybridShape";
     public const string WERECREATURE_SHAPE_ANIMAL = "WerecreatureAnimalShape";
+    
+    // Precombat shape IDs
+    public const string PRECOMBAT_SHAPE_NO_SHAPE = "PRECOMBAT_NO_SHAPE";
+    public const string PRECOMBAT_SHAPE_ANIMAL_SHAPE = "PRECOMBAT_ANIMAL_SHAPE";
+    public const string PRECOMBAT_SHAPE_HYBRID_SHAPE = "PRECOMBAT_HYBRID_SHAPE";
 
     public static List<Feat> WereShapes { get; } = [];
 
@@ -832,9 +843,8 @@ public static class Werecreature
 
                 qfThis.Owner.ReplacementIllustration = portrait;
                                     
-                qfThis.Owner.AddQEffect(new QEffect()
+                qfThis.Owner.AddQEffect(new QEffect(ExpirationCondition.Ephemeral)
                 {
-                    ExpiresAt = ExpirationCondition.Ephemeral,
                     AdditionalUnarmedStrike = attack1,
                     Supereffect = qfThis,
                 });
@@ -1090,10 +1100,58 @@ public static class Werecreature
                            null)
                        .WithIllustration(this.ActionIcon)
                        .WithTag(this)
-                       /*.WithOnSheet(values =>
+                       .WithOnSheet(values =>
                        {
-                           values.Tags.Add("WerecreatureType", this.FeatName);
-                       })*/
+                           /*values.Tags.Add("WerecreatureType", this.FeatName);*/
+                           values.AddSelectionOption(new LimitedTextSelectionOption(
+                                   "WerecreaturePrecombatShape",
+                                   "Choose a default shape",
+                                   SelectionOption.PRECOMBAT_PREPARATIONS_LEVEL,
+                                   [
+                                       .. ((string[]) [
+                                           PRECOMBAT_SHAPE_NO_SHAPE,
+                                           PRECOMBAT_SHAPE_ANIMAL_SHAPE,
+                                           PRECOMBAT_SHAPE_HYBRID_SHAPE
+                                       ])
+                                       .Select(shapeValue =>
+                                       {
+                                           string humanizedShape = shapeValue.Replace("_", " ").Replace("PRECOMBAT_", "").ToLower();
+                                           return new FeatlikeChoice(
+                                               $"WerecreaturePrecombatShape:{shapeValue}",
+                                               humanizedShape.Capitalize())
+                                           {
+                                               Illustration = shapeValue is PRECOMBAT_SHAPE_NO_SHAPE ? IllustrationName.SepiaFeat : shapeValue is PRECOMBAT_SHAPE_ANIMAL_SHAPE ? this.AnimalIcon : this.HybridIcon,
+                                               TextCreator = () =>
+                                                   $"You will begin combat in {(shapeValue switch { PRECOMBAT_SHAPE_ANIMAL_SHAPE => this.AnimalIcon, PRECOMBAT_SHAPE_HYBRID_SHAPE => this.HybridIcon, _ => null })?.IllustrationAsIconString}{humanizedShape.Replace("no", "no werecreature")}.",
+                                               //Apply = values2 => values2.Tags.TryAdd(PRECOMBAT_SHAPE_KEY, shapeValue),
+                                               Apply = values2 => values2.OnCreature += (values3, self) =>
+                                               {
+                                                   CombatAction? enterShape = shapeValue switch
+                                                   {
+                                                       PRECOMBAT_SHAPE_ANIMAL_SHAPE => AnimalShape(self, this),
+                                                       PRECOMBAT_SHAPE_HYBRID_SHAPE => HybridShape(self, this),
+                                                       _ => null
+                                                   };
+
+                                                   if (enterShape != null)
+                                                       self.AddQEffect(new QEffect()
+                                                       {
+                                                           Name = "[MORE ARCHETYPES (WERECREATURE): START OF COMBAT SHAPE]",
+                                                           StartOfCombat = async qfThis =>
+                                                           {
+                                                               //await self.Battle.GameLoop.FullCast(enterShape);
+                                                               await enterShape.EffectOnChosenTargets!(enterShape, qfThis.Owner, enterShape.ChosenTargets);
+                                                               qfThis.ExpiresAt = ExpirationCondition.Immediately;
+                                                               await self.Battle.GameLoop.StateCheck();
+
+                                                           }
+                                                       });
+                                               },
+                                           };
+                                       })
+                                   ])
+                               .WithIsOptional());
+                       })
                        // Extra prevention against multiple werecreature types, and the errors that could induce.
                        /*.WithEquivalent(values =>
                            values.AllFeatNames.Any(ftName => ftName.ToStringOrTechnical().Contains("WerecreatureType")))*/
