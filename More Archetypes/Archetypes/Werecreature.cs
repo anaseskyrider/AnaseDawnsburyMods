@@ -668,6 +668,121 @@ public static class Werecreature
         // hmm maybe?
 
         // Lv6: Fearful Symmetry
+        yield return new TrueFeat(
+                ModData.FeatNames.FearfulSymmetry, 6,
+                "You attack with a feline grace as captivatingly beautiful as it is deadly.",
+                $$"""
+                {b}Requirements{/b} Your last action was a critically successful Strike with one of your {{WereShapesById["Weretiger"].Tag as WereShape}} unarmed attacks.
+                
+                All enemies within 30 feet of the creature you critically hit must attempt at a Will save against your class DC.{{S.FourDegreesOfSuccess(
+                    null, "The creature is unaffected.",
+                    "The creature becomes {r}frightened 1{/r}. Additionally, they take a -2 status penalty to skill checks that don't target you, and can't target anyone with concentrate actions except you. This effect lasts 1 round, and ends early if one of your allies uses a hostile action against them.", null)}}
+                
+                Regardless of the effects of the save, the creature is immune to Fearful Symmetry for the rest of the encounter.
+                """,
+                [Trait.Emotion, Trait.Fear, Trait.Mental, Trait.Visual])
+            .WithActionCost(1)
+            .WithAvailableAsArchetypeFeat(Trait.Werecreature)
+            .WithWereShapePrerequisite("Weretiger")
+            .WithPermanentQEffect(qfFeat =>
+            {
+                qfFeat.AddToOffenseBlock = qfThis =>
+                    qfThis.Name!.WithTag("b") + " [fear, visual] After a critical hit with a weretiger unarmed Strike, make all enemies within 30 feet of the target save against becoming {r}frightened 1{/r} and more for 1 round.";
+
+                qfFeat.ProvideContextualAction = qfThis =>
+                {
+                    if (qfThis.Owner.Actions.ActionHistoryThisTurn.LastOrDefault()
+                        is not { Item: { } qualifyingItem } qualifyingStrike
+                        || qualifyingItem.Tag?.Equals(ModData.QEffectIds.WereShape) is not true
+                        || qualifyingStrike.CheckResult < CheckResult.CriticalSuccess
+                        || !qualifyingStrike.HasTrait(Trait.Strike)
+                        || qualifyingStrike.ChosenTargets.ChosenCreature is not { } struckWho)
+                        return null;
+
+                    EmanationTarget emTar = (EmanationTarget)Target.Emanation(6)
+                        .WithIncludeOnlyIf((tar, target) =>
+                            target.EnemyOf(tar.OwnerAction.Owner)
+                            && !target.QEffects.Any(qf =>
+                                qf.Id == QEffectId.ImmunityToTargeting
+                                && qf.Tag?.Equals(ModData.ActionIds.FearfulSymmetry) is true))
+                        .WithAlternateCreatureOfOrigin(struckWho)
+                        .WithAdditionalRequirementOnCaster(a =>
+                            a.Battle.AllCreatures.Any(cr =>
+                                cr.EnemyOf(a)
+                                && cr.DistanceTo(struckWho) <= 6
+                                && !cr.QEffects.Any(qf =>
+                                    qf.Id == QEffectId.ImmunityToTargeting
+                                    && qf.Tag?.Equals(ModData.ActionIds.FearfulSymmetry) is true))
+                                ? Usability.Usable
+                                : Usability.NotUsable("All enemies are immune within range"));
+
+                    CombatAction symm = new CombatAction(
+                            qfThis.Owner,
+                            new BagOfIllustrationsIllustration(
+                                qualifyingItem.Illustration,
+                                IllustrationName.Fear),
+                            "Fearful Symmetry",
+                            [ModData.ModTrait, Trait.Emotion, Trait.Fear, Trait.Mental, Trait.Visual],
+                            $$"""
+                              {i}You attack with a feline grace as captivatingly beautiful as it is deadly.{/i}
+
+                              {b}Requirements{/b} Your last action was a critically successful Strike with one of your {{WereShapesById["Weretiger"].Tag as WereShape}} unarmed attacks.
+
+                              All enemies within 30 feet of the creature you critically hit must attempt at a Will save against your class DC.{{S.FourDegreesOfSuccess(
+                                  null, "The creature is unaffected.",
+                                  "The creature becomes {r}frightened 1{/r}. Additionally, they take a -2 status penalty to skill checks that don't target you, and can't target anyone with concentrate actions except you. This effect lasts 1 round, and ends early if one of your allies uses a hostile action against them.", null)}}
+
+                              Regardless of the effects of the save, the creature is immune to Fearful Symmetry for the rest of the encounter.
+                              """,
+                            emTar)
+                        .WithActionCost(1)
+                        .WithActionId(ModData.ActionIds.FearfulSymmetry)
+                        .WithSavingThrow(new SavingThrow(Defense.Will, qfThis.Owner.ClassDC()))
+                        .WithProjectileCone(VfxStyle.BasicProjectileCone(IllustrationName.Fear))
+                        .WithSoundEffect(SfxName.Fear)
+                        .WithEffectOnEachTarget(async (action, caster, defender, result) =>
+                        {
+                            defender.AddQEffect(QEffect.ImmunityToTargeting(action.ActionId, action.Owner));
+
+                            if (result > CheckResult.Failure)
+                                return;
+
+                            defender.AddQEffect(QEffect.Frightened(1)
+                                .WithSourceAction(action)
+                                .With(qf => qf.Source = action.Owner));
+
+                            defender.AddQEffect(new QEffect(
+                                "Distracted",
+                                $"You have a -2 status penalty to skill checks don't target {caster.Illustration.IllustrationAsIconString}{caster.ToColoredName()}, and you can't use concentrate actions that don't target them either.\n\nThis ends early if one of their allies uses a hostile action against you.",
+                                ExpirationCondition.ExpiresAtStartOfSourcesTurn,
+                                caster,
+                                caster.Illustration)
+                            {
+                                BonusToSkillChecks = (skill, debuffedAction, target) =>
+                                    target == caster ? null : new Bonus(-2, BonusType.Status, action.Name),
+                                YouAreTargeted = async (qfDistract, enemyAction) =>
+                                {
+                                    if (enemyAction.IsHostileAction && enemyAction.Owner.FriendOfAndNotSelf(caster))
+                                    {
+                                        qfDistract.Owner.RemoveAllQEffects(qf => qf == qfDistract);
+                                        qfDistract.Owner.Battle.Log(
+                                            $"{qfDistract.Owner.Name}'s distraction ends early.",
+                                            action.Name, action.Description, action.Traits);
+                                    }
+                                }
+                            }
+                            .AddGrantingOfTechnical(
+                                (qfDistract, cr) => cr != qfDistract.Owner && cr != qfDistract.Source,
+                                (qfDistract, qfTech) => qfTech.PreventTargetingBy = debuffedAction =>
+                                    debuffedAction.Owner == qfDistract.Owner
+                                    && debuffedAction.HasTrait(Trait.Concentrate)
+                                        ? $"Distracted by {qfDistract.Source?.Name}"
+                                        : null));
+                        });
+
+                    return (ActionPossibility)symm;
+                };
+            });
 
         // Lv6: Feeding Frenzy
 

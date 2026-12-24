@@ -55,6 +55,7 @@ public static class ModData
         
         // Werecreature
         public static ActionId WereShape;
+        public static ActionId FearfulSymmetry;
         
         // Wrestler
         public static ActionId ElbowBreaker;
@@ -68,6 +69,7 @@ public static class ModData
             
             // Werecreature
             WereShape = ModManager.SafelyRegisterEnumMember<ActionId>("WereShape");
+            FearfulSymmetry = ModManager.SafelyRegisterEnumMember<ActionId>("FearfulSymmetry");
             
             // Wrestler
             ElbowBreaker = ModManager.SafelyRegisterEnumMember<ActionId>("ElbowBreaker");
