@@ -1210,7 +1210,7 @@ public static class Werecreature
                    ?? new Feat(
                            this.FeatName, 
                            null, 
-                           $"You are a {this.Name.ToLower()}. While in your animal or hybrid shape, you gain the following benefits:\n\n{this.DescribeBenefits()}", 
+                           $"You are a {this.Name.ToLower()}. While in your {this.AnimalIcon?.IllustrationAsIconString}animal or {this.HybridIcon?.IllustrationAsIconString}hybrid shape, you gain the following benefits:\n\n{this.DescribeBenefits()}", 
                            [],
                            null)
                        .WithIllustration(this.ActionIcon)
@@ -1271,7 +1271,7 @@ public static class Werecreature
                        /*.WithEquivalent(values =>
                            values.AllFeatNames.Any(ftName => ftName.ToStringOrTechnical().Contains("WerecreatureType")))*/
                        .WithPermanentQEffect(
-                           $"You can Change Shape {{icon:Action}} into your {this} hybrid or animal shape (can be Dismissed).",
+                           $"You can Change Shape {{icon:Action}} into or out of your {this} hybrid or animal shape.",
                            qfFeat =>
                             {
                                 qfFeat.Name = $"Werecreature ({this.Name})";
