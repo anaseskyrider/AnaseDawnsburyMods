@@ -56,7 +56,8 @@ public static class Medic
                     
                     return name + basic + continual + medic;
                 };
-
+                
+                // Throws an error and can't infer the type on its own for some reason.
                 qfFeat.ProvideActionIntoPossibilitySection = Possibility? (qfThis, section) =>
                 {
                     if (section.PossibilitySectionId != PossibilitySectionId.OtherManeuvers)

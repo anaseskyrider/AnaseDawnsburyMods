@@ -49,7 +49,7 @@ public static class ModLoader
         // TODO: ?. Sentinel: add the resting-armor feat.
         // TODO: ?. Sniping Duo (GnG remastered)
         // TODO: ?. Soulforger (Impossible Magic)
-        // TODO: 1. Werecreature (Howl of the Wild)
+        Werecreature.Load();
         Wrestler.Load();
         
         LoadOrder.WhenFeatsBecomeLoaded += () =>

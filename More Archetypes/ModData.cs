@@ -1,3 +1,4 @@
+using Dawnsbury.Audio;
 using Dawnsbury.Core;
 using Dawnsbury.Core.CharacterBuilder.Feats;
 using Dawnsbury.Core.CharacterBuilder.Spellcasting;
@@ -5,8 +6,10 @@ using Dawnsbury.Core.CombatActions;
 using Dawnsbury.Core.Creatures;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Enumerations;
+using Dawnsbury.Core.Possibilities;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.Modding;
+using Microsoft.Xna.Framework;
 
 namespace Dawnsbury.Mods.MoreArchetypes;
 
@@ -35,7 +38,9 @@ public static class ModData
     {
         ModTrait = ModManager.ModBeingLoadedTrait!.Value; // Known not null at this stage
         ActionIds.Initialize();
+        PossibilitySectionIds.Initialize();
         QEffectIds.Initialize();
+        SubmenuIds.Initialize();
     }
 
     public static class ActionIds
@@ -48,6 +53,10 @@ public static class ModData
         public static ActionId InspiringMarshalStance;
         //public static ActionId StrategistStance;
         
+        // Werecreature
+        public static ActionId WereShape;
+        public static ActionId FearfulSymmetry;
+        
         // Wrestler
         public static ActionId ElbowBreaker;
         
@@ -57,6 +66,12 @@ public static class ModData
             DreadMarshalStance = ModManager.SafelyRegisterEnumMember<ActionId>("DreadMarshalStance");
             InspiringMarshalStance = ModManager.SafelyRegisterEnumMember<ActionId>("InspiringMarshalStance");
             //StrategistStance = ModManager.SafelyRegisterEnumMember<ActionId>("StrategistStance");
+            
+            // Werecreature
+            WereShape = ModManager.SafelyRegisterEnumMember<ActionId>("WereShape");
+            FearfulSymmetry = ModManager.SafelyRegisterEnumMember<ActionId>("FearfulSymmetry");
+            
+            // Wrestler
             ElbowBreaker = ModManager.SafelyRegisterEnumMember<ActionId>("ElbowBreaker");
         }
     }
@@ -330,6 +345,90 @@ public static class ModData
         
         #endregion
 
+        #region Werecreature
+        
+        public static FeatName WerecreatureDedication; // Value assigned during loading
+        public static readonly FeatName AnimalFleetness = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "AnimalFleetness",
+            ["Animal Fleetness"]);
+        // Beastkin support?
+        //public static readonly FeatName BeastkinResilience = ModManager.SafelyRegisterEnumMember<FeatName>("BeastkinResilience", ["Beastkin Resilience"]);
+        // Senses don't do anything?
+        public static readonly FeatName FeralSenses = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "FeralSenses",
+            ["Feral Senses"]);
+        public static readonly FeatName AntlerRush = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "AntlerRush",
+            ["Antler Rush"]);
+        public static readonly FeatName BearHug = ModManager.SafelyRegisterEnumMember<FeatName>(
+            // Include string specifier due to non-unique name
+            "Werecreature.BearHug",
+            ["Bear Hug"]);
+        public static readonly FeatName DeathRoll = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "DeathRoll",
+            ["Death Roll"]);
+        //public static readonly FeatName Echolocation = ModManager.SafelyRegisterEnumMember<FeatName>("Werecreature.Echolocation", "Echolocation");
+        public static readonly FeatName FearfulSymmetry = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "FearfulSymmetry",
+            ["Fearful Symmetry"]);
+        public static readonly FeatName FeedingFrenzy = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "FeedingFrenzy",
+            ["Feeding Frenzy"]);
+        public static readonly FeatName PackAttack = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "PackAttack",
+            ["Pack Attack"]);
+        public static readonly FeatName PlagueRat = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "PlagueRat",
+            ["Plague Rat"]);
+        public static readonly FeatName RushingBoar = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "RushingBoar",
+            ["Rushing Boar"]);
+        public static readonly FeatName CorneredAnimal = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "CorneredAnimal",
+            ["Cornered Animal"]);
+        public static readonly FeatName FeralMending = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "FeralMending",
+            ["Feral Mending"]);
+        public static readonly FeatName TerrifyingTransformation = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "TerrifyingTransformation",
+            ["Terrifying Transformation"]);
+        //public static readonly FeatName YouDontSmellRight = ModManager.SafelyRegisterEnumMember<FeatName>("YouDontSmellRight", "You Don't Smell Right");
+        public static readonly FeatName DireGrowth = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "DireGrowth",
+            ["Dire Growth"]);
+        public static readonly FeatName FeralLunge = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "FeralLunge",
+            ["Feral Lunge"]);
+        public static readonly FeatName FeralToss = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "FeralToss",
+            ["Feral Toss"]);
+        public static readonly FeatName TouchOfLunacy = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "TouchOfLunacy",
+            ["Touch of Lunacy"]);
+        public static readonly FeatName PouncingTransformation = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "PouncingTransformation",
+            ["Pouncing Transformation"]);
+        public static readonly FeatName SharedTide = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "SharedTide",
+            ["Shared Tide"]);
+        public static readonly FeatName UndyingBeast = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "UndyingBeast",
+            ["Undying Beast"]);
+        public static readonly FeatName WingsOfTheMoon = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "WingsOfTheMoon",
+            ["Wings of the Moon"]);
+        public static readonly FeatName RapidHybridization = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "RapidHybridization",
+            ["Rapid Hybridization"]);
+        public static readonly FeatName ScarredHide = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "ScarredHide",
+            ["Scarred Hide"]);
+        public static readonly FeatName ForceOfNature = ModManager.SafelyRegisterEnumMember<FeatName>(
+            "ForceOfNature",
+            ["Force of Nature"]);
+
+        #endregion
+
         #region Wrestler
 
         public static readonly FeatName ElbowBreaker = ModManager.SafelyRegisterEnumMember<FeatName>(
@@ -444,6 +543,16 @@ public static class ModData
 
         #endregion
     }
+    
+    public static class PossibilitySectionIds
+    {
+        public static PossibilitySectionId WereShape;
+        
+        internal static void Initialize()
+        {
+            WereShape = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("WereShape");
+        }
+    }
 
     public static class PersistentActions
     {
@@ -487,6 +596,9 @@ public static class ModData
         public static QEffectId TigerStance;
         public static QEffectId FlatFootedToStumblingFeint;
         
+        // Werecreature
+        public static QEffectId WereShape;
+        
         // Bonus stances
         public static QEffectId WildWindsStance;
         public static QEffectId ClingingShadowsStance;
@@ -516,6 +628,9 @@ public static class ModData
             TigerStance = ModManager.SafelyRegisterEnumMember<QEffectId>("Tiger Stance");
             FlatFootedToStumblingFeint = ModManager.SafelyRegisterEnumMember<QEffectId>("FlatFootedToStumblingFeint");
             
+            // Werecreature
+            WereShape = ModManager.SafelyRegisterEnumMember<QEffectId>("WereShape");
+            
             // Bonus stances
             WildWindsStance = ModManager.SafelyRegisterEnumMember<QEffectId>("WildWindsStance");
             ClingingShadowsStance = ModManager.SafelyRegisterEnumMember<QEffectId>("ClingingShadowsStance");
@@ -523,6 +638,16 @@ public static class ModData
             
             // Misc
             GreaterScoutActivity = ModManager.SafelyRegisterEnumMember<QEffectId>("GreaterScoutActivity");
+        }
+    }
+
+    public static class SfxNames
+    {
+        public const SfxName HYBRID_SHAPE = SfxName.BeastRoar;
+        public const SfxName ANIMAL_SHAPE = SfxName.BeastRoar;
+        public static SfxName HumanShape(Creature cr)
+        {
+            return cr.HasTrait(Trait.Female) ? SfxName.HeroAlexHmmm : SfxName.SoldierHunterHmmm;
         }
     }
     
@@ -534,6 +659,16 @@ public static class ModData
         // Bonus stances
         public static SpellId WildWindsStance { get; set; }
         public static SpellId ClingingShadowsStance { get; set; }
+    }
+
+    public static class SubmenuIds
+    {
+        public static SubmenuId WereShape;
+        
+        internal static void Initialize()
+        {
+            WereShape = ModManager.SafelyRegisterEnumMember<SubmenuId>("WerecreatureDedication.WereShape");
+        }
     }
 
     public static class Tooltips
@@ -602,6 +737,9 @@ public static class ModData
 
     public static class Traits
     {
+        public static readonly Trait Rare = ModManager.RegisterTrait("Rare",
+            new TraitProperties("Rare", true) { BackgroundColor = Color.Navy, WhiteForeground = true });
+        
         /// <summary>
         /// Assassin archetype
         /// </summary>
@@ -646,10 +784,5 @@ public static class ModData
         /// Scout archetype
         /// </summary>
         public static readonly Trait Scout = ModManager.RegisterTrait("Scout", new TraitProperties("Scout", true));
-        
-        /// <summary>
-        /// Wrestler archetype
-        /// </summary>
-        public static readonly Trait Wrestler = ModManager.RegisterTrait("Wrestler", new TraitProperties("Wrestler", true));
     }
 }

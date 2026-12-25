@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
@@ -5,6 +7,7 @@ using Dawnsbury.Campaign.Encounters.Tutorial;
 using Dawnsbury.Campaign.Path;
 using Dawnsbury.Core;
 using Dawnsbury.Core.Animations;
+using Dawnsbury.Core.Animations.Movement;
 using Dawnsbury.Core.CharacterBuilder;
 using Dawnsbury.Core.CharacterBuilder.Feats;
 using Dawnsbury.Core.CharacterBuilder.Feats.Features;
@@ -27,16 +30,28 @@ using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
 using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
+using Dawnsbury.Core.Roller;
+using Dawnsbury.Core.Tiles;
 using Dawnsbury.Display.Illustrations;
+using Dawnsbury.Display.Text;
 using Dawnsbury.Modding;
 using Microsoft.Xna.Framework;
 
 namespace Dawnsbury.Mods.MoreArchetypes;
-
 /// <summary>
 /// Anase's library of helpful code functions. Contains a wide array of broadly useful functions rather than specialized logic.
 /// </summary>
 /// <list type="bullet">
+/// <item>v3.4: Add S.DescribeAbilityWithFrequency().</item>
+/// <item>v3.3.1: Allow string.AddIfNotNull to follow nullability on the instance. Add string.AppendSubtitle().</item>
+/// <item>v3.3: Add CombatAction.WithStrikeNameAndIllustrationChange2(), CombatAction.WithShortName(), CombatAction.WithOverheadTitle().</item>
+/// <item>v3.2: Add QEffect.ImpreciseScent(), QEffect.LowLightVision().</item>
+/// <item>v3.1: Add CombatAction.WithTemporaryEffectOnCreatures().</item>
+/// <item>v3.0: Add CombatAction.WithCastsOrUses(), CombatAction.WithContextMenuName().</item>
+/// <item>v2.9: Adjust StrikeCreature signature to include a specific MAP value.</item>
+/// <item>v2.8: Add string.AddIfNotNull().</item>
+/// <item>v2.7: Add Creature.AskForChoiceAmongItems(), CommonSpellEffects.DealAttackRollPersistentDamage(), CombatAction.WithAdjustTarget().</item>
+/// <item>v2.6: Updated functionality of both GameLoop.OfferOptions2 extensions, changed their returns to Task{bool}, and added shortcuts to them as Creature.OfferOptions2(). Remove CombatAction.CreatePass(). Added LongMovement.GetCostOfPath() as instanced and static functions.</item>
 /// <item>v2.5: Add CombatAction.Fullcast(Creature, QEffect).</item>
 /// <item>v2.4: Add Feat.WithLevelPrereq(int), TrueFeat.WithLevelPrereq(int), and TrueFeat.With()..</item>
 /// <item>v2.3: Add WithExtraTrait(int, Trait).</item>
@@ -54,7 +69,7 @@ namespace Dawnsbury.Mods.MoreArchetypes;
 /// <item>v1.1: Added int.WithColor(), QEffect.With(), CombatAction.With(), Item.HasAllTraits, Item.HasAnyTraits.</item>
 /// <item>v1.0: Initial.</item>
 /// </list>
-/// <value>v2.5</value>
+/// <value>v3.4</value>
 public static class LibraryOfAnase
 {
     extension(Creature cr)
@@ -74,29 +89,56 @@ public static class LibraryOfAnase
         {
             return cr.QEffects.Any(condition);
         }
+
+        /// <summary>
+        /// Instanced extension of <see cref="LibraryOfAnase.extension(GameLoop).OfferOptions2(Creature, Func{ActionPossibility,bool}, bool)"/>
+        /// </summary>
+        public async Task<bool> OfferOptions2(Func<ActionPossibility, bool> filter, bool canPass = true)
+        {
+            return await cr.Battle.GameLoop.OfferOptions2(cr, filter, canPass);
+        }
+
+        /// <summary>
+        /// Instanced extension of <see cref="LibraryOfAnase.extension(GameLoop).OfferOptions2(Creature, Func{ActionPossibility,bool}, bool)"/>
+        /// </summary>
+        public async Task<bool> OfferOptions2(Func<Possibility, bool> filter, bool canPass = true)
+        {
+            return await cr.Battle.GameLoop.OfferOptions2(cr, filter, canPass);
+        }
+
+        /// <summary>
+        /// Pick an item from among 0 to many.
+        /// </summary>
+        public async Task<Item?> AskForChoiceAmongItems(Illustration icon, string question, List<Item> items, bool canPass)
+        {
+            List<string> choices = items
+                .Select(item =>
+                    $"{item.Illustration.IllustrationAsIconString}{item.Name}")
+                .ToList();
+
+            // Return nothing, no options
+            if (choices.Count == 0)
+                return null;
+
+            if (canPass)
+                choices.Add("Pass");
+
+            // Immediately return only option
+            if (choices.Count == 1)
+                return items.First();
+
+            var choice = await cr.AskForChoiceAmongButtons(icon, question, choices.ToArray());
+
+            // Passed
+            if (choice.Caption == "Pass")
+                return null;
+
+            return items[choice.Index];
+        }
     }
 
     extension(CombatAction caThis)
     {
-        /// <summary>
-        /// Creates an action that represents passing an action, such as during an OfferReaction routine.
-        /// </summary>
-        public static CombatAction CreatePass(Creature owner, Action<CombatAction,Creature>? effectOnSelf)
-        {
-            return new CombatAction(
-                    owner,
-                    IllustrationName.EndTurn,
-                    "Pass",
-                    [Trait.Basic, Trait.UsableEvenWhenUnconsciousOrParalyzed, Trait.DoesNotPreventDelay],
-                    "Do nothing.",
-                    Target.Self())
-                .WithActionCost(0)
-                .WithEffectOnSelf(async (action, self) =>
-                {
-                    effectOnSelf?.Invoke(action, self);
-                });
-        }
-        
         /// <summary>
         /// Runs any modifications to the CombatAction in one code block, similar to Zone.With().
         /// </summary>
@@ -183,6 +225,141 @@ public static class LibraryOfAnase
             await caThis.Owner.Battle.GameLoop.FullCast(caThis, ChosenTargets.CreateSingleTarget(againstWhom));
             againstWhom.RemoveAllQEffects(qf => qf == qfForAction);
         }
+
+        /// <summary>
+        /// Applies a temporary effect to each of the action's <see cref="ChosenTargets.ChosenCreatures"/> and removes it after the action finishes executing.
+        /// </summary>
+        /// <param name="qfForAction">Generates a QEffect for each chosen creature. The CombatAction is this action, the Creature is the chosen creature, and the return is the effect (if any) to add.</param>
+        /// <remarks>
+        /// This wraps around any existing <see cref="CombatAction.EffectOnChosenTargetsBeforeRolls"/> and <see cref="CombatAction.EffectOnChosenTargets"/> lambdas. Call this function last to ensure consistency.
+        /// </remarks>
+        public CombatAction WithTemporaryEffectOnCreatures(Func<CombatAction, Creature, QEffect?> qfForAction)
+        {
+            List<QEffect> generatedQfs = [];
+            var cachedBefore = caThis.EffectOnChosenTargetsBeforeRolls;
+            caThis.EffectOnChosenTargetsBeforeRolls = async (action, caster, targets) =>
+            {
+                targets.ChosenCreatures.ForEach(cr =>
+                {
+                    if (qfForAction(action, cr) is not { } tempQf)
+                        return;
+                    cr.AddQEffect(tempQf);
+                    generatedQfs.Add(tempQf);
+                });
+                // Perform this last, applying QEffects as the first possible step.
+                await cachedBefore.InvokeIfNotNull(action, caster, targets);
+            };
+            var cachedAfter = caThis.EffectOnChosenTargets;
+            caThis.EffectOnChosenTargets = async (action, caster, targets) =>
+            {
+                // Perform this first, removing QEffects as the last possible step.
+                await cachedAfter.InvokeIfNotNull(action, caster, targets);
+                // Just in case the RemoveAll fails for any reason.
+                generatedQfs.ForEach(qf => qf.ExpiresAt = ExpirationCondition.Immediately);
+                targets.ChosenCreatures.ForEach(cr =>
+                    cr.RemoveAllQEffects(qf => generatedQfs.Contains(qf)));
+            };
+            return caThis;
+        }
+
+        /// <summary>
+        /// Adjust the <see cref="CombatAction.Target"/> using the given type.
+        /// </summary>
+        /// <remarks>If the type parameter does not match the instance's current Target type, the action safely returns. Multiple adjustments can be chained to account for a variety of different types of Target.</remarks>
+        /// <param name="adjustTarget">The adjustments to make to the Target if the types match.</param>
+        /// <typeparam name="T"><see cref="Target"/> or any of its subclasses.</typeparam>
+        /// <returns>The CombatAction instance being modified.</returns>
+        public CombatAction WithAdjustTarget<T>(Action<T> adjustTarget) where T : Target
+        {
+            if (caThis.Target is not T tar)
+                return caThis;
+            adjustTarget(tar);
+            return caThis;
+        }
+
+        /// <summary>
+        /// Sets <see cref="CombatAction.CastsOrUses"/>.
+        /// </summary>
+        public CombatAction WithCastsOrUses(string? castsOrUses)
+        {
+            caThis.CastsOrUses = castsOrUses;
+            return caThis;
+        }
+
+        /// <summary>
+        /// Sets <see cref="CombatAction.ContextMenuName"/>.
+        /// </summary>
+        public CombatAction WithContextMenuName(string? contextMenuName)
+        {
+            caThis.ContextMenuName = contextMenuName;
+            return caThis;
+        }
+
+        /// <summary>
+        /// Sets <see cref="CombatAction.ShortName"/>.
+        /// </summary>
+        public CombatAction WithShortName(string? shortName)
+        {
+            #pragma warning disable CS8601 // Possible null reference assignment.
+            caThis.ShortName = shortName;
+            #pragma warning restore CS8601 // Possible null reference assignment.
+            return caThis;
+        }
+
+        /// <summary>
+        /// Sets <see cref="CombatAction.OverheadTitle"/>.
+        /// </summary>
+        public CombatAction WithOverheadTitle(string? overheadTitle)
+        {
+            caThis.OverheadTitle = overheadTitle;
+            return caThis;
+        }
+
+        /// <summary>
+        /// As <see cref="CombatAction.WithStrikeNameAndIllustrationChange"/>, except the ShortName and ContextMenuName include the weapon's name.
+        /// </summary>
+        public CombatAction WithStrikeNameAndIllustrationChange2(
+            string name,
+            Illustration illustration,
+            bool thrown,
+            string weaponName,
+            string weaponShortName)
+        {
+            // Basic Strikes
+            // - Name: Throw|Strike (longItem)
+            // - ShortName: Strike
+            // - ContextMenuName: Throw|Strike (shortItem)
+            // - OverheadTitle: Throw|Strike (shortItem)
+            
+            // WithStrikeNameAndIllustrationChange
+            // - Everything: MetaStrike ""|(thrown)
+            
+            string fullName = $"{name} ({weaponName})" + (thrown ? " (thrown)" : null);
+            string shortName = $"{name} ({weaponShortName})" + (thrown ? " (thrown)" : null);
+            caThis
+                .WithStrikeNameAndIllustrationChange(
+                    name,
+                    illustration,
+                    thrown);
+            caThis
+                .WithName(fullName)
+                //.WithShortName(name)
+                .WithContextMenuName(shortName)
+                .WithOverheadTitle(shortName);
+            return caThis;
+        }
+
+        /// <summary>
+        /// As <see cref="CombatAction.WithStrikeNameAndIllustrationChange"/>, except the ShortName and ContextMenuName include the weapon's name.
+        /// </summary>
+        public CombatAction WithStrikeNameAndIllustrationChange2(
+            string name,
+            Illustration illustration,
+            bool thrown,
+            Item weapon)
+        {
+            return caThis.WithStrikeNameAndIllustrationChange2(name, illustration, thrown, weapon.Name, weapon.ShortName);
+        }
     }
     
     extension(QEffect qfThis)
@@ -200,6 +377,118 @@ public static class LibraryOfAnase
         {
             qfThis.Description = newDescription;
             return qfThis;
+        }
+
+        /// <summary>
+        /// Creates an innate QEffect for low-light vision, darkvision, and greater darkvision.
+        /// </summary>
+        /// <remarks>
+        /// This is an inspired change for Dawnsbury Days gameplay, providing a bonus to AC and saves against Light effects. +1 for low-light vision, +2 for darkvision, and success->crit save upgrades are added with greater darkvision.
+        /// </remarks>
+        /// <param name="featName">The name of the innate QEffect. If null, then this is "Low-light Vision", "Darkvision", or "Greater Darkvision" based on the vision tier.</param>
+        /// <param name="featDescription">The description of the innate QEffect. If null, then this describes the effect based on visionTier and bonus.</param>
+        /// <param name="bonus">The bonus to your defenses. If null, then this is +1 for low-light vision and +2 for both darkvision and greater darkvision.</param>
+        /// <param name="type">The type of bonus to your defenses. If null, then this is a circumstance bonus.</param>
+        /// <param name="visionTier">The tier of vision. 1 is low-light vision, 2 is darkvision, 3 is greater darkvision.</param>
+        public static QEffect LowLightVision(
+            string? featName = null,
+            string? featDescription = null,
+            int? bonus = null,
+            BonusType? type = null,
+            [Range(1,3)]
+            int visionTier = 1)
+        {
+            bonus ??= visionTier > 1 ? 2 : 1;
+            type ??= BonusType.Circumstance;
+            featName ??= visionTier switch
+            {
+                1 => "Low-light Vision",
+                2 => "Darkvision",
+                3 => "Greater Darkvision",
+                _ => "UNKNOWN VISION TIER"
+            };
+            featDescription ??= $"You have a {(bonus < 0 ? "-" : "+")}{bonus} {type.Value.ToStringOrTechnical().ToLower()} {(bonus < 0 ? "penalty" : "bonus")} to your AC and saving throws against effects with the light trait.{(visionTier == 3 ? " On a successful save against a light effect, you critically succeed." : null)}";
+            QEffect vision = new QEffect(featName, featDescription)
+            {
+                BonusToDefenses = (qfThis, action, def) =>
+                    action?.HasTrait(Trait.Light) is true
+                    && (def.IsSavingThrow() || def is Defense.AC)
+                        ? new Bonus(bonus.Value, type.Value, qfThis.Name?.ToLower().Capitalize() ?? featName)
+                        : null
+            };
+
+            if (visionTier == 3)
+                vision.AdjustSavingThrowCheckResult = (_, _, action, result) =>
+                    action.HasTrait(Trait.Light)
+                    && result == CheckResult.Success
+                        ? CheckResult.CriticalSuccess
+                        : result;
+
+            return vision;
+        }
+        
+        /// <summary>
+        /// Creates an innate QEffect for imprecise scent, including a Sewers encounter easter egg.
+        /// </summary>
+        /// <param name="featName">The name of the ability on your stat block. If null, this is "Imprecise Scent".</param>
+        /// <param name="featDescription">The short description of the ability on your stat block. If null, this describes your imprecise scent using your range value.</param>
+        /// <param name="range">The range of the imprecise scent in squares. If null, this is 30 feet (6 tiles).</param>
+        /// <param name="isFamiliar">Whether the ability comes from you or from your familiar (only affects the Sewers encounter easter egg dialog, has no mechanical impact).</param>
+        public static QEffect ImpreciseScent(
+            string? featName = null,
+            string? featDescription = null,
+            int? range = null,
+            bool isFamiliar = false)
+        {
+            featName ??= "Imprecise Scent";
+            featDescription ??= $"You detect creatures within {range * 5} feet using your imprecise scent.";
+            range ??= 6;
+            return new QEffect(featName, featDescription)
+            {
+                Tag = (int)range,
+                StateCheck = qfThis =>
+                {
+                    if (qfThis.Owner.HasEffect(QEffectId.Unconscious))
+                        return;
+                    int innerRange = (int)qfThis.Tag!;
+                    qfThis.Owner.Battle.AllCreatures
+                        .Where(cr =>
+                            cr.EnemyOf(qfThis.Owner) && cr.DistanceTo(qfThis.Owner) <= innerRange)
+                        .ForEach(cr => cr.DetectionStatus.Undetected = false);
+                },
+                StartOfCombat = async qfThis =>
+                {
+                    if (!qfThis.Owner.Battle.Encounter.Name?.ToLower().Contains("sewers") ?? true)
+                    {
+                        qfThis.StartOfCombat = null;
+                        return;
+                    }
+
+                    int innerRange = (int)qfThis.Tag!;
+                    int reducedRange = innerRange / 2;
+                    qfThis.Description = qfThis.Description!.Replace(
+                        (innerRange*5).ToString(),
+                        $"{{Red}}{reducedRange * 5}{{/Red}}"
+                    );
+                    qfThis.Tag = reducedRange;
+
+                    qfThis.Owner.AddQEffect(new QEffect()
+                    {
+                        StartOfYourPrimaryTurn = async (qfThis2, self) =>
+                        {
+                            qfThis2.ExpiresAt = ExpirationCondition.Immediately;
+                            Sfxs.Play(SfxName.Unallowed);
+                            await self.Battle.Cinematics.ShowQuickBubble(
+                                self,
+                                $$"""
+                                  {b}{{qfThis.Name}}{/b}
+                                  This foul smell is messing with my{{(isFamiliar ? " familiar's" : null)}} nose. I can only detect creatures using {{(isFamiliar ? "their" : "my")}} imprecise scent from {Red}{{(reducedRange * 5)}} feet away{/Red}.
+                                  """,
+                                5000);
+                        },
+                    });
+                },
+            };
         }
     }
 
@@ -496,9 +785,10 @@ public static class LibraryOfAnase
             Illustration? topBarIcon,
             string? topBarText,
             bool allowCancel,
-            string? allowPass)
+            string? allowPass,
+            int map = -1)
         {
-            List<Option> possibilities = CommonCombatActions.GetStrikePossibilities(self, isValidStrike, adjustStrike, isValidTarget);
+            List<Option> possibilities = CommonCombatActions.GetStrikePossibilities(self, isValidStrike, adjustStrike, isValidTarget, map);
             if (allowCancel)
                 possibilities.Add(new CancelOption(true));
             else if (allowPass != null)
@@ -523,13 +813,14 @@ public static class LibraryOfAnase
         }
         
         /// <summary>
-        /// Functions as <see cref="CommonCombatActions.GetStrikePossibilities(Creature, bool, Func{Creature,bool}?)"/> except you can modify each Strike as it's being generated, and filter Strikes.
+        /// Functions as <see cref="CommonCombatActions.GetStrikePossibilities(Creature, bool, Func{Creature,bool}?)"/> except you can modify each Strike as it's being generated, filter Strikes, and set its MAP.
         /// </summary>
         public static List<Option> GetStrikePossibilities(
             Creature self,
             Func<CombatAction, bool>? isValidStrike,
             Action<CombatAction>? adjustStrike,
-            Func<Creature, bool>? isValidTarget)
+            Func<Creature, bool>? isValidTarget,
+            int map = -1)
         {
             List<Option> options = [];
             foreach (Item item in self.Weapons)
@@ -540,7 +831,7 @@ public static class LibraryOfAnase
                         item.HasTrait(Trait.Ranged)
                             ? RangeKind.Ranged
                             : RangeKind.Melee,
-                        -1);
+                        map);
                 FilterAndAdd(strike);
                 // If this is a melee weapon that can be thrown, add another possibility
                 if (item.HasTrait(Trait.Melee) && item.WeaponProperties!.Throwable)
@@ -549,7 +840,7 @@ public static class LibraryOfAnase
                         self,
                         item,
                         RangeKind.Ranged,
-                        -1,
+                        map,
                         true);
                     FilterAndAdd(thrown);
                 }
@@ -571,6 +862,31 @@ public static class LibraryOfAnase
                             : Usability.Usable));
                 GameLoop.AddDirectUsageOnCreatureOptions(strike, options);
             }
+        }
+    }
+
+    extension(CommonSpellEffects)
+    {
+        /// <summary>
+        /// Functions as <see cref="CommonSpellEffects.DealAttackRollPersistentDamage"/> but includes source information from the affecting action on the final QEffect, and returns it as well.
+        /// </summary>
+        public static async Task<QEffect?> DealAttackRollPersistentDamage(
+            CombatAction spell,
+            Creature target,
+            CheckResult checkResult,
+            string diceExpression,
+            DamageKind damageKind)
+        {
+            DiceFormula? damageFormula = Checks.ModifyDamageFromAttackRoll(
+                DiceFormula.FromText(diceExpression, "Persistent damage"),
+                checkResult);
+            if (damageFormula == null)
+                return null;
+            QEffect persistentDamage = QEffect.PersistentDamage(damageFormula, damageKind);
+            persistentDamage.Source = spell.Owner;
+            persistentDamage.SourceAction = spell;
+            target.AddQEffect(persistentDamage);
+            return persistentDamage;
         }
     }
 
@@ -609,71 +925,78 @@ public static class LibraryOfAnase
         /// <summary>
         /// Consolidates code commonly seen when using <see cref="GameLoop.OfferOptions(Creature, List{Option}, bool)"/>, with extra handling for when OfferOptions is used off-turn.
         /// </summary>
-        public async Task OfferOptions2(Creature self, Func<ActionPossibility, bool> filter, bool canPass = false)
+        /// <returns>Whether an action was taken that wasn't Pass.</returns>
+        public async Task<bool> OfferOptions2(Creature self, Func<ActionPossibility, bool> filter, bool canPass = true)
         {
             Possibilities poss = Possibilities
-                .Create(self)
+                .Create(self,
+                    new PossibilitiesRegenerationSpecifics()
+                    {
+                        OfferAlsoPass = canPass
+                    })
                 .Filter(ap =>
                 {
-                    ap.CombatAction.ActionCost = 0;
-                    if (!filter.Invoke(ap.CombatAction))
+                    if (!filter.Invoke(ap.CombatAction)
+                        && ap.CombatAction.ActionId != ActionId.Pass)
                         return false;
+                    ap.CombatAction.ActionCost = 0;
                     ap.RecalculateUsability();
                     return true;
                 });
             poss.CannotPass = canPass;
-            if (canPass)
-                poss.Sections.Add(new PossibilitySection("Pass")
-                {
-                    Possibilities = [new ActionPossibility(CombatAction.CreatePass(self, null))]
-                });
+            foreach (PossibilitySection section in poss.Sections)
+                foreach (Possibility possibility in section.Possibilities)
+                    possibility.PossibilitySize = PossibilitySize.Full;
             
             Creature? active = self.Battle.ActiveCreature;
             self.Battle.ActiveCreature = self;
             self.Possibilities = poss;
             
-            List<Option> actions = await gl.CreateActions(
-                self,
-                poss,
-                null);
+            List<Option> actions = await gl.CreateActions(self, poss, null);
             self.Battle.GameLoopCallback.AfterActiveCreaturePossibilitiesRegenerated();
             await gl.OfferOptions(self, actions, true);
             
             self.Battle.ActiveCreature = active;
+
+            return self.Actions.ActionHistoryThisEncounter.LastOrDefault()?.ActionId == ActionId.Pass;
         }
 
         /// <summary>
         /// Consolidates code commonly seen when using <see cref="GameLoop.OfferOptions(Creature, List{Option}, bool)"/>, with extra handling for when OfferOptions is used off-turn.
         /// </summary>
-        public async Task OfferOptions2(Creature self, Func<Possibility, bool> filter, bool canPass = false)
+        /// <returns>Whether an action was taken that wasn't Pass.</returns>
+        public async Task<bool> OfferOptions2(Creature self, Func<Possibility, bool> filter, bool canPass = true)
         {
             Possibilities poss = Possibilities
-                .Create(self)
+                .Create(self,
+                    new PossibilitiesRegenerationSpecifics()
+                    {
+                        OfferAlsoPass = true
+                    })
                 .FilterAnyPossibility2(poss =>
                 {
+                    if (poss is ActionPossibility { CombatAction.ActionId: ActionId.Pass })
+                        return true;
                     if (!filter.Invoke(poss))
                         return false;
                     return true;
                 });
             poss.CannotPass = canPass;
-            if (canPass)
-                poss.Sections.Add(new PossibilitySection("Pass")
-                {
-                    Possibilities = [new ActionPossibility(CombatAction.CreatePass(self, null))]
-                });
+            foreach (PossibilitySection section in poss.Sections)
+                foreach (Possibility possibility in section.Possibilities)
+                    possibility.PossibilitySize = PossibilitySize.Full;
             
             Creature? active = self.Battle.ActiveCreature;
             self.Battle.ActiveCreature = self;
             self.Possibilities = poss;
             
-            List<Option> actions = await gl.CreateActions(
-                self,
-                poss,
-                null);
+            List<Option> actions = await gl.CreateActions(self, poss, null);
             self.Battle.GameLoopCallback.AfterActiveCreaturePossibilitiesRegenerated();
             await gl.OfferOptions(self, actions, true);
             
             self.Battle.ActiveCreature = active;
+
+            return self.Actions.ActionHistoryThisEncounter.LastOrDefault()?.ActionId == ActionId.Pass;
         }
     }
 
@@ -845,6 +1168,35 @@ public static class LibraryOfAnase
         {
             return text + (count == 1 ? addSingular : addPlural);
         }
+
+        /// <summary>
+        /// Adds the given string as a subtitle if it's not null.
+        /// </summary>
+        /// <returns>Original string appended with " ({subtitle})"</returns>
+        public string AppendSubtitle(string? subtitle)
+        {
+            if (subtitle is null)
+                return text;
+            return text + $" ({subtitle})";
+        }
+    }
+
+    extension(string? text)
+    {
+        /// <summary>
+        /// Conditionally prepend or append text if the source string is not null. Otherwise, return null.
+        /// </summary>
+        [return: NotNullIfNotNull(nameof(text))]
+        public string? AddIfNotNull(string? prepend, string? append)
+        {
+            if (string.IsNullOrEmpty(text))
+                return null;
+            if (prepend is not null)
+                text = prepend + text;
+            if (append is not null)
+                text += append;
+            return text;
+        }
     }
 
     extension(int number)
@@ -869,6 +1221,21 @@ public static class LibraryOfAnase
         }
     }
 
+    extension(S)
+    {
+        /// <summary>
+        /// Generates a description of an action's usability, suitable for stat blocks.
+        /// </summary>
+        /// <param name="descriptionIfUsable">The short description of the entry on the stat block.</param>
+        /// <param name="isUsable">Whether the action has remaining uses.</param>
+        /// <param name="usesPerFrequency">How many times the ability can be used.</param>
+        /// <param name="usableFrequency">How often the ability can be used.</param>
+        public static string DescribeAbilityWithFrequency(string descriptionIfUsable, bool isUsable, string usesPerFrequency = "once", string usableFrequency = "day")
+        {
+            return isUsable ? ($"({usesPerFrequency.Capitalize()} per {usableFrequency}) " + descriptionIfUsable) : $"(Used this {usableFrequency})".WithTag("strike");
+        }
+    }
+
     extension(CharacterSheet)
     {
         /// <summary>
@@ -883,6 +1250,92 @@ public static class LibraryOfAnase
             else if (CharacterLibrary.Instance is { } library)
                 hero = library.SelectedRandomEncounterParty[index];
             return hero;
+        }
+    }
+
+    extension(LongMovement longMove)
+    {
+        /// <summary>
+        /// Gets the movement cost of the current path in execution.
+        /// </summary>
+        /// <param name="onlyCountMovedSoFar">If true, this only counts movement made so far instead of the entire path.</param>
+        /// <returns>The cost in speed of the movement.</returns>
+        public int GetCostOfPath(bool onlyCountMovedSoFar = false)
+        {
+            return LongMovement.GetCostOfPath(longMove.Creature, longMove.OriginalTile, longMove.Path, onlyCountMovedSoFar);
+        }
+
+        /// <summary>
+        /// Gets the movement cost of the given path.
+        /// </summary>
+        /// <param name="mover">The creature traversing the path.</param>
+        /// <param name="originalTile">The tile from before the first tile in the movement.</param>
+        /// <param name="inputPath">The tile-by-tile path being traversed.</param>
+        /// <param name="onlyCountMovedSoFar">If true, this only counts movement made so far instead of the entire path.</param>
+        /// <returns>The cost in speed of the movement.</returns>
+        public static int GetCostOfPath(Creature mover, Tile originalTile, IList<Tile>? inputPath, bool onlyCountMovedSoFar = false)
+        {
+            if (inputPath?.Count is 0 or null)
+                return 0;
+        
+            IList<Tile> path = inputPath.ToList();
+            
+            if (onlyCountMovedSoFar)
+            {
+                // If current position is found in the path
+                if (path.IndexOf(mover.Space.TopLeftTile) is var last and > -1)
+                {
+                    // Then don't count the rest of the path that hasn't been traversed
+                    path = path.Take(Math.Min(last + 1, path.Count - 1)).ToList();
+                }
+                else // Otherwise, movement just began so don't count the whole path
+                    return 0;
+            }
+            
+            var move = 0;
+            var diagonals = 0;
+            for (var index = 0;
+                 index < path.Count;
+                 index++)
+            {
+                Tile tile = path[index];
+                List<Tile> tiles = path.ToList();
+                if (tile.GetWalkDifficulty(mover) >= 1)
+                    move += tile.GetWalkDifficulty(mover);
+                switch (index)
+                {
+                    case >= 1 when tiles.Count > 1:
+                    {
+                        if (Equals(tile.Neighbours.BottomLeft?.Tile,
+                                tiles[index - 1]) ||
+                            Equals(tile.Neighbours.BottomRight?.Tile,
+                                tiles[index - 1]) ||
+                            Equals(tile.Neighbours.TopLeft?.Tile,
+                                tiles[index - 1]) ||
+                            Equals(tile.Neighbours.TopRight?.Tile,
+                                tiles[index - 1]))
+                            diagonals += 1;
+                        break;
+                    }
+                    case 0 when tiles.Count > 1:
+                    {
+                        if (Equals(tile.Neighbours.BottomLeft?.Tile,
+                                originalTile) ||
+                            Equals(tile.Neighbours.BottomRight?.Tile,
+                                originalTile) ||
+                            Equals(tile.Neighbours.TopLeft?.Tile,
+                                originalTile) ||
+                            Equals(tile.Neighbours.TopRight?.Tile,
+                                originalTile))
+                            diagonals += 1;
+                        break;
+                    }
+                }
+            }
+            if (diagonals > 1)
+                move += diagonals / 2;
+            
+            return move;
         }
     }
 }
