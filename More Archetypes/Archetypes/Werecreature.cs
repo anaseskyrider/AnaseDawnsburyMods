@@ -852,7 +852,57 @@ public static class Werecreature
         // Lv12: Shared Tide
         
         // Lv12: Undying Beast
-        
+        yield return new TrueFeat(
+                ModData.FeatNames.UndyingBeast, 12,
+                "You can be injured by non-silver sources but recover with staggering speed.",
+                "When you are reduced to 0 Hit Points by non-silver damage and don't immediately die from a death effect or a high dying value, you stabilize immediately afterward. You gain the wounded condition as normal.",
+                [])
+            .WithAvailableAsArchetypeFeat(Trait.Werecreature)
+            .WithPermanentQEffect(qfFeat =>
+            {
+                qfFeat.AddToDefenseBlock = qfThis =>
+                    qfThis.Name!.WithTag("b") + " You automatically stabilize when you're reduced to 0 HP from non-silver non-death effect damage.";
+                
+                qfFeat.YouAreDealtLethalDamage = async (qfThis, attacker, dStuff, defender) =>
+                {
+                    if (dStuff.Power?.HasTrait(Trait.Silver) is true
+                        || dStuff.Power?.HasTrait(Trait.Death) is true
+                        || (defender.GetQEffectValue(QEffectId.Wounded)
+                            + (dStuff.Power?.CheckResult is CheckResult.CriticalSuccess or CheckResult.CriticalFailure ? 2 : 1))
+                        >= DeathRules.GetMaximumDying(defender))
+                        return null;
+
+                    defender.AddQEffect(new QEffect(ExpirationCondition.ExpiresAtEndOfAnyTurn)
+                    {
+                        Name = "[MORE ARCHETYPES (WERECREATURE): UNDYING BEAST]",
+                        YouAcquireQEffect = (qfUndying, qfNew) =>
+                        {
+                            if (qfNew.Id is QEffectId.Dying)
+                            {
+                                qfUndying.ExpiresAt = ExpirationCondition.Immediately;
+                                qfNew.Value = 0;
+                                qfNew.WhenExpires += qfDying =>
+                                {
+                                    qfDying.Owner.Battle.Log(
+                                        $"{qfDying.Owner.Name} automatically recovers from dying due to {{b}}Undying Beast{{/b}}.",
+                                        "Undying Beast",
+                                        """
+                                        {i}You can be injured by non-silver sources but recover with staggering speed.{/i}
+
+                                        When you are reduced to 0 Hit Points by non-silver damage and don't immediately die from a death effect or a high dying value, you stabilize immediately afterward. You gain the wounded condition as normal.
+                                        """,
+                                        new Traits([Trait.Archetype]));
+                                };
+                            }
+
+                            return qfNew;
+                        }
+                    });
+
+                    return null;
+                };
+            });
+
         // Lv12: Wings of the Moon
         
         // Lv14: Rapid Hybridization
