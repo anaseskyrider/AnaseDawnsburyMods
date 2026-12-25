@@ -815,6 +815,66 @@ public static class Werecreature
         // Lv8: Cornered Animal
 
         // Lv8: Feral Mending
+        yield return new TrueFeat(
+                ModData.FeatNames.FeralMending, 8,
+                "Your birth as a true werecreature allows you to heal your wounds while reshaping your flesh.",
+                """
+                {b}Frequency{/b} Once per encounter.
+                {b}Requirements{/b} Your previous action was to Change Shape {icon:Action}.
+                
+                You regain 1d6 Hit Points for every 2 levels you have.
+                """,
+                [Trait.Healing, Trait.Primal])
+            .WithActionCost(1)
+            .WithAvailableAsArchetypeFeat(Trait.Werecreature)
+            .WithPermanentQEffect(qfFeat =>
+            {
+                if (WereShapeTag.GetTag(qfFeat.Owner) is not { } wereTag)
+                    return;
+                
+                int numDice = Math.Max(1, qfFeat.Owner.Level / 2);
+                
+                qfFeat.AddToDefenseBlock = qfThis =>
+                    qfThis.Name!.WithTag("b") + " " + S.DescribeAbilityWithFrequency(
+                        $"If your last action was to Change Shape, you regain {$"{numDice}d6".WithColor("Blue")} HP.",
+                        !qfFeat.UsedUpPermanently, usableFrequency: "encounter");
+
+                qfFeat.ProvideContextualAction = qfThis =>
+                {
+                    if (qfThis.UsedUpPermanently
+                        || qfThis.Owner.Actions.ActionHistoryThisTurn.LastOrDefault() is not { } last
+                        || last.ActionId != ModData.ActionIds.WereShape)
+                        return null;
+
+                    CombatAction mend = new CombatAction(
+                            qfThis.Owner,
+                            new DoublePortraitIllustration(wereTag.WereShape.ActionIcon, IllustrationName.Heal),
+                            "Feral Mending",
+                            [ModData.ModTrait, Trait.Healing, Trait.Primal],
+                            $$"""
+                              {i}Your birth as a true werecreature allows you to heal your wounds while reshaping your flesh.{/i}
+                              
+                              {b}Frequency{/b} Once per encounter.
+                              {b}Requirements{/b} Your previous action was to Change Shape {icon:Action}.
+                              
+                              You regain {{$"{numDice}d6".WithColor("Blue")}} Hit Points.
+                              """,
+                            Target.Self()
+                                .WithAdditionalRestriction(caster =>
+                                    caster.Damage > 0 ? null : "Healthy"))
+                        .WithActionCost(1)
+                        .WithEffectOnSelf(async (action, caster) =>
+                        {
+                            await caster.HealAsync($"{numDice}d6", action);
+                            qfThis.UsedUpPermanently = true;
+                        });
+
+                    return (ActionPossibility)mend;
+                };
+            })
+            .WithPrerequisite(
+                values => !values.HasFeat(ModData.FeatNames.TerrifyingTransformation),
+                "You must not have the Terrifying Transformation werecreature feat.");
 
         // Lv8: Terrifying Transformation
 
