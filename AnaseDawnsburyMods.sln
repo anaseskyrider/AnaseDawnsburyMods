@@ -22,8 +22,6 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Dawnsbury.Mods.SlayerClass"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Dawnsbury.Mods.StrategistSubclasses", "Strategist Subclasses\Dawnsbury.Mods.StrategistSubclasses.csproj", "{6C09AF28-3BDF-4561-B5FC-867E4E643F0D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Dawnsbury.Mods.WerecreatureDedication", "Werecreature Dedication\Dawnsbury.Mods.WerecreatureDedication.csproj", "{F9656A3F-A8B2-47D2-A90C-05ACECE7C7D1}"
-EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Dawnsbury.Mods.MoreArchetypes", "More Archetypes\Dawnsbury.Mods.MoreArchetypes.csproj", "{73B5AF15-BE4E-42D1-BBE9-9FCD1C798F8B}"
 EndProject
 Global
@@ -80,9 +78,5 @@ Global
 		{6C09AF28-3BDF-4561-B5FC-867E4E643F0D}.Release|x64.Build.0 = Release|x64
 		{6C09AF28-3BDF-4561-B5FC-867E4E643F0D}.Debug|x64.ActiveCfg = Debug|x64
 		{6C09AF28-3BDF-4561-B5FC-867E4E643F0D}.Debug|x64.Build.0 = Debug|x64
-		{F9656A3F-A8B2-47D2-A90C-05ACECE7C7D1}.Release|x64.ActiveCfg = Release|x64
-		{F9656A3F-A8B2-47D2-A90C-05ACECE7C7D1}.Release|x64.Build.0 = Release|x64
-		{F9656A3F-A8B2-47D2-A90C-05ACECE7C7D1}.Debug|x64.ActiveCfg = Debug|x64
-		{F9656A3F-A8B2-47D2-A90C-05ACECE7C7D1}.Debug|x64.Build.0 = Debug|x64
 	EndGlobalSection
 EndGlobal

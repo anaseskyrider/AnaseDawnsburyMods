@@ -1,9 +1,8 @@
-using System.Diagnostics.CodeAnalysis;
 using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
+using Dawnsbury.Core.CharacterBuilder;
 using Dawnsbury.Core.CharacterBuilder.Feats;
-using Dawnsbury.Core.CharacterBuilder.FeatsDb.Common;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb.Archetypes;
 using Dawnsbury.Core.CharacterBuilder.Selections;
 using Dawnsbury.Core.CharacterBuilder.Selections.Options;
@@ -18,7 +17,6 @@ using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Rules;
 using Dawnsbury.Core.Mechanics.Squeezing;
 using Dawnsbury.Core.Mechanics.Targeting;
-using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
 using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
@@ -35,6 +33,9 @@ namespace Dawnsbury.Mods.MoreArchetypes.Archetypes;
 public static class Werecreature
 {
     public const string UNSPECIFIC_BENEFITS = "You gain a movement speed, unarmed attacks, and potentially other abilities based on your werecreature type. These unarmed attacks are in the brawling group.";
+ 
+    // Sheet tags
+    public const string TAG_WERECREATURE = "WERECREATURE";
     
     // QEffect tags
     public const string WERECREATURE_SHAPE_HYBRID = "WerecreatureHybridShape";
@@ -1073,6 +1074,7 @@ public static class Werecreature
                 qfThis.Owner.AddQEffect(QEffect.Swimming().WithExpirationEphemeral());
         
         wereShape.AdjustShape?.Invoke(shapeQf);
+        WereShapeTag.GetTag(owner)?.AdjustShape?.Invoke(shapeQf);
         
         return shapeQf;
     }
@@ -1195,7 +1197,7 @@ public static class Werecreature
     {
         shapeId = shapeId.ToLower().Capitalize();
         return (feat.WithPrerequisite(
-                values => values.HasFeat(WereShapesById[shapeId].FeatName),
+                values => WereShapeTag.GetTag(values)?.WereShape.Id == shapeId,
                 $"You must be a {shapeId} werecreature.")
             as TrueFeat)!;
     }
@@ -1241,6 +1243,19 @@ public static class Werecreature
         return GetWereShapeUnarmeds(self, requiredShapeId)
             ?.FirstOrDefault(item =>
                 item.Name.ToLower() == unarmedName);
+    }
+
+    public class WereShapeTag(WereShape wereShape)
+    {
+        public WereShape WereShape { get; } = wereShape;
+        
+        public Action<QEffect>? AdjustShape { get; set; }
+
+        public static WereShapeTag? GetTag(Creature owner) =>
+            owner.PersistentCharacterSheet?.Calculated.GetTag<WereShapeTag>(TAG_WERECREATURE);
+
+        public static WereShapeTag? GetTag(CalculatedCharacterSheetValues values) =>
+            values.GetTag<WereShapeTag>(TAG_WERECREATURE);
     }
 
     public class WereShape
@@ -1328,7 +1343,7 @@ public static class Werecreature
                        .WithTag(this)
                        .WithOnSheet(values =>
                        {
-                           /*values.Tags.Add("WerecreatureType", this.FeatName);*/
+                           values.Tags.TryAdd(TAG_WERECREATURE, new WereShapeTag(this));
                            values.AddSelectionOption(new LimitedTextSelectionOption(
                                    "WerecreaturePrecombatShape",
                                    "Choose a default shape",
