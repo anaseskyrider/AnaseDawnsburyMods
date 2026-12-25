@@ -932,7 +932,7 @@ public static class Werecreature
                 owner,
                 owner.Illustration,
                 "Dismiss Shape",
-                [ModData.ModTrait, Trait.Basic, Trait.Concentrate, Trait.Polymorph, Trait.Primal],
+                [ModData.ModTrait, Trait.Basic, Trait.Concentrate],
                 $"You Dismiss your {wereShape} shape to return to your humanoid form.",
                 Target.Self()
                     .WithAdditionalRestriction(self =>
@@ -940,7 +940,7 @@ public static class Werecreature
                             ? null
                             : "Not in a werecreature shape"))
             .WithActionCost(1)
-            .WithActionId(ModData.ActionIds.WereShape)
+            //.WithActionId(ModData.ActionIds.WereShape)
             .WithSoundEffect(ModData.SfxNames.HumanShape(owner))
             .WithEffectOnSelf(async self =>
             {
