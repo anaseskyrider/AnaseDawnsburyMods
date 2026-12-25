@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Dawnsbury.Audio;
 using Dawnsbury.Auxiliary;
@@ -32,15 +33,18 @@ using Dawnsbury.Core.Possibilities;
 using Dawnsbury.Core.Roller;
 using Dawnsbury.Core.Tiles;
 using Dawnsbury.Display.Illustrations;
+using Dawnsbury.Display.Text;
 using Dawnsbury.Modding;
 using Microsoft.Xna.Framework;
 
 namespace Dawnsbury.Mods.MoreArchetypes;
-
 /// <summary>
 /// Anase's library of helpful code functions. Contains a wide array of broadly useful functions rather than specialized logic.
 /// </summary>
 /// <list type="bullet">
+/// <item>v3.4: Add S.DescribeAbilityWithFrequency().</item>
+/// <item>v3.3.1: Allow string.AddIfNotNull to follow nullability on the instance. Add string.AppendSubtitle().</item>
+/// <item>v3.3: Add CombatAction.WithStrikeNameAndIllustrationChange2(), CombatAction.WithShortName(), CombatAction.WithOverheadTitle().</item>
 /// <item>v3.2: Add QEffect.ImpreciseScent(), QEffect.LowLightVision().</item>
 /// <item>v3.1: Add CombatAction.WithTemporaryEffectOnCreatures().</item>
 /// <item>v3.0: Add CombatAction.WithCastsOrUses(), CombatAction.WithContextMenuName().</item>
@@ -65,7 +69,7 @@ namespace Dawnsbury.Mods.MoreArchetypes;
 /// <item>v1.1: Added int.WithColor(), QEffect.With(), CombatAction.With(), Item.HasAllTraits, Item.HasAnyTraits.</item>
 /// <item>v1.0: Initial.</item>
 /// </list>
-/// <value>v3.2</value>
+/// <value>v3.4</value>
 public static class LibraryOfAnase
 {
     extension(Creature cr)
@@ -289,6 +293,72 @@ public static class LibraryOfAnase
         {
             caThis.ContextMenuName = contextMenuName;
             return caThis;
+        }
+
+        /// <summary>
+        /// Sets <see cref="CombatAction.ShortName"/>.
+        /// </summary>
+        public CombatAction WithShortName(string? shortName)
+        {
+            #pragma warning disable CS8601 // Possible null reference assignment.
+            caThis.ShortName = shortName;
+            #pragma warning restore CS8601 // Possible null reference assignment.
+            return caThis;
+        }
+
+        /// <summary>
+        /// Sets <see cref="CombatAction.OverheadTitle"/>.
+        /// </summary>
+        public CombatAction WithOverheadTitle(string? overheadTitle)
+        {
+            caThis.OverheadTitle = overheadTitle;
+            return caThis;
+        }
+
+        /// <summary>
+        /// As <see cref="CombatAction.WithStrikeNameAndIllustrationChange"/>, except the ShortName and ContextMenuName include the weapon's name.
+        /// </summary>
+        public CombatAction WithStrikeNameAndIllustrationChange2(
+            string name,
+            Illustration illustration,
+            bool thrown,
+            string weaponName,
+            string weaponShortName)
+        {
+            // Basic Strikes
+            // - Name: Throw|Strike (longItem)
+            // - ShortName: Strike
+            // - ContextMenuName: Throw|Strike (shortItem)
+            // - OverheadTitle: Throw|Strike (shortItem)
+            
+            // WithStrikeNameAndIllustrationChange
+            // - Everything: MetaStrike ""|(thrown)
+            
+            string fullName = $"{name} ({weaponName})" + (thrown ? " (thrown)" : null);
+            string shortName = $"{name} ({weaponShortName})" + (thrown ? " (thrown)" : null);
+            caThis
+                .WithStrikeNameAndIllustrationChange(
+                    name,
+                    illustration,
+                    thrown);
+            caThis
+                .WithName(fullName)
+                //.WithShortName(name)
+                .WithContextMenuName(shortName)
+                .WithOverheadTitle(shortName);
+            return caThis;
+        }
+
+        /// <summary>
+        /// As <see cref="CombatAction.WithStrikeNameAndIllustrationChange"/>, except the ShortName and ContextMenuName include the weapon's name.
+        /// </summary>
+        public CombatAction WithStrikeNameAndIllustrationChange2(
+            string name,
+            Illustration illustration,
+            bool thrown,
+            Item weapon)
+        {
+            return caThis.WithStrikeNameAndIllustrationChange2(name, illustration, thrown, weapon.Name, weapon.ShortName);
         }
     }
     
@@ -1100,8 +1170,23 @@ public static class LibraryOfAnase
         }
 
         /// <summary>
+        /// Adds the given string as a subtitle if it's not null.
+        /// </summary>
+        /// <returns>Original string appended with " ({subtitle})"</returns>
+        public string AppendSubtitle(string? subtitle)
+        {
+            if (subtitle is null)
+                return text;
+            return text + $" ({subtitle})";
+        }
+    }
+
+    extension(string? text)
+    {
+        /// <summary>
         /// Conditionally prepend or append text if the source string is not null. Otherwise, return null.
         /// </summary>
+        [return: NotNullIfNotNull(nameof(text))]
         public string? AddIfNotNull(string? prepend, string? append)
         {
             if (string.IsNullOrEmpty(text))
@@ -1133,6 +1218,21 @@ public static class LibraryOfAnase
         public string WithTag(string? tag)
         {
             return tag is null ? number.ToString() : "{" + tag + "}" + number + "{/" + tag + "}";
+        }
+    }
+
+    extension(S)
+    {
+        /// <summary>
+        /// Generates a description of an action's usability, suitable for stat blocks.
+        /// </summary>
+        /// <param name="descriptionIfUsable">The short description of the entry on the stat block.</param>
+        /// <param name="isUsable">Whether the action has remaining uses.</param>
+        /// <param name="usesPerFrequency">How many times the ability can be used.</param>
+        /// <param name="usableFrequency">How often the ability can be used.</param>
+        public static string DescribeAbilityWithFrequency(string descriptionIfUsable, bool isUsable, string usesPerFrequency = "once", string usableFrequency = "day")
+        {
+            return isUsable ? ($"({usesPerFrequency.Capitalize()} per {usableFrequency}) " + descriptionIfUsable) : $"(Used this {usableFrequency})".WithTag("strike");
         }
     }
 
