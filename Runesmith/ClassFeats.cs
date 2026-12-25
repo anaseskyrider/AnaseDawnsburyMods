@@ -35,6 +35,7 @@ using Dawnsbury.Display;
 using Dawnsbury.Display.Controls.Portraits;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.Display.Text;
+using Dawnsbury.IO;
 using Dawnsbury.Modding;
 using Dawnsbury.Mods.RunesmithClass.RuneRules;
 using Dawnsbury.Mods.RunesmithClass.TargetingRequirements;
@@ -45,6 +46,7 @@ namespace Dawnsbury.Mods.RunesmithClass;
 public static class ClassFeats
 {
     public const string RUNIC_TATTOO_KEY = "RUNIC_TATTOO";
+    public const string ORBITING_RUNESTONE_KEY = "ORBITING_RUNESTONE";
     
     public static void LoadFeats()
     {
@@ -66,7 +68,7 @@ public static class ClassFeats
             {
                 Trait origin = Trait.Runesmith;
                 values.SetProficiency(Trait.Spell, Proficiency.Trained);
-                InnateSpells innates = values.InnateSpells.GetOrCreate(
+                values.InnateSpells.GetOrCreate(
                     origin,
                     // Ease of implementation, the tradition is always arcane
                     () => new InnateSpells(Trait.Arcane));
@@ -129,14 +131,14 @@ public static class ClassFeats
                     
                     CombatAction engravingStrike = qfFeat.Owner.CreateStrike(
                             item, -1, strikeMods)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Engraving Strike",
                             ModData.Illustrations.TraceRune,
-                            false)
+                            false,
+                            item)
                         .WithActionCost(1)
                         .WithExtraTrait(0, ModData.ModTrait)
                         .WithExtraTrait(Trait.Flourish)
-                        .WithExtraTrait(Trait.ProvokesAfterActionCompletion)
                         .WithDescription(StrikeRules.CreateBasicStrikeDescription4(
                                 strikeMods,
                                 additionalSuccessText: "Trace a Rune onto the target."))
@@ -171,7 +173,7 @@ public static class ClassFeats
                             var cache = crTar.CreatureGoodness;
                             crTar.CreatureGoodness = AI.CreateModifiedGoodness((target, self, defender) =>
                             {
-                                // Minimum invokeable rune damage of 1d4, or 2.5 avg.
+                                // Minimum invokable rune damage of 1d4, or 2.5 avg.
                                 // Doesn't account for saving throw accuracy but this
                                 // is a high-value action anyway.
                                 float bonus = self.MaximumSpellRank * 2.5f;
@@ -296,10 +298,11 @@ public static class ClassFeats
                     
                     CombatAction remoteDet = qfFeat.Owner.CreateStrike(
                             item, -1, strikeMods)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Remote Detonation",
                             ModData.Illustrations.InvokeRune,
-                            false)
+                            false,
+                            item)
                         .WithActionCost(1)
                         .WithExtraTrait(0, ModData.ModTrait)
                         .WithExtraTrait(Trait.Flourish)
@@ -371,6 +374,7 @@ public static class ClassFeats
                     return remoteDet;
                 };
             })
+            .WithInvokeRunePrereq()
             .WithInappropriateBecauseOfBadInventory(RequiresPhysicalProjectile);
         
         // Rune Ward
@@ -587,7 +591,7 @@ public static class ClassFeats
                 """,
                 [Trait.Runesmith])
             .WithPermanentQEffect(
-                "Your hammer/knife/pick Strikes deal +1 fire damage to bearers of your runes. Your Crafting checks gain these weapons' item bonus to hit.",
+                $"Your hammer/knife/pick Strikes deal +1 fire damage{(PlayerProfile.Instance.IsBooleanOptionEnabled(ModData.BooleanOptions.RunesmithBuffs) ? " per weapon die" : null)} to bearers of your runes. Your Crafting checks gain these weapons' item bonus to hit.",
                 qfFeat =>
                 {
                     qfFeat.AddExtraKindedDamageOnStrike = (action, target) =>
@@ -597,7 +601,11 @@ public static class ClassFeats
                             || !DrawnRune.IsARuneBearer(action.Owner, target))
                             return null;
                         return new KindedDamage(
-                            DiceFormula.FromText("1", "Smithing Weapons"),
+                            DiceFormula.FromText(
+                                (PlayerProfile.Instance.IsBooleanOptionEnabled(ModData.BooleanOptions.RunesmithBuffs)
+                                    ? action.Item.WeaponProperties?.DamageDieCount ?? 1
+                                    : 1).ToString(),
+                                "Smithing Weapons"),
                             DamageKind.Fire);
                     };
                     qfFeat.BonusToSkillChecks = (skill, action, _) =>
@@ -952,13 +960,13 @@ public static class ClassFeats
                             strike.Description,
                             Target.Line(item.WeaponProperties!.RangeIncrement)
                                 .WithLesserDistanceIsOkay()
-                                .WithAdditionalRequirementOnCaster(self => 
-                                    strike.CanBeginToUse(self)))
+                                .WithAdditionalRequirementOnCaster(strike.CanBeginToUse))
                         .WithActionCost(2)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Pattern Flight",
                             ModData.Illustrations.TraceRune,
-                            false)
+                            false,
+                            item)
                         .WithEffectOnChosenTargets(async (action, caster, lineTargets) =>
                         {
                             List<Creature> validStrikes = lineTargets
@@ -997,16 +1005,18 @@ public static class ClassFeats
                             
                             strike.WithEffectOnChosenTargets(async (strike2, caster2, strikeTargets) =>
                             {
-                                if (strikeTargets.ChosenCreature is not { } target)
+                                if (strikeTargets.ChosenCreature is not { })
                                     return;
                                 
-                                List<Creature> validTraces = lineTargets
-                                    .ChosenTiles
-                                    .TakeWhile(tile => !strikeCreature.Space.Tiles.Contains(tile))
-                                    .Select(tile => tile.PrimaryOccupant)
-                                    .Append(strikeCreature)
-                                    .WhereNotNull()
-                                    .ToList();
+                                List<Creature> validTraces =
+                                [
+                                    ..lineTargets
+                                        .ChosenTiles
+                                        .TakeWhile(tile => !strikeCreature.Space.Tiles.Contains(tile))
+                                        .Select(tile => tile.PrimaryOccupant)
+                                        .Append(strikeCreature)
+                                        .WhereNotNull()
+                                ];
 
                                 if (await CommonRuneRules.AskToTraceARune(
                                         strike.Owner,
@@ -1022,7 +1032,6 @@ public static class ClassFeats
                                     action.Traits.Remove(Trait.Flourish);
                                     strike.Traits.Remove(Trait.Flourish);
                                     caster.Battle.Log("Pattern Flight converted to a simple Strike.");
-                                    return;
                                 }
                             });
 
@@ -1087,7 +1096,7 @@ public static class ClassFeats
             })
             .WithOnCreature((values, self) =>
             {
-                if (RunicRepertoireTag.GetRepertoire(self) is not { } repertoire)
+                if (RunicRepertoireTag.GetRepertoire(self) is not { })
                     return;
                 if (!values.Tags.TryGetValueAs(RUNIC_TATTOO_KEY, out Rune? rune)
                     || rune is null)
@@ -1113,7 +1122,7 @@ public static class ClassFeats
                     // Etch that rune at the start of combat
                     StartOfCombat = async qfThis =>
                     {
-                        // Invokeable once per day
+                        // Invokable once per day
                         if (qfThis.Owner.PersistentUsedUpResources.UsedUpActions
                             .Contains(ModData.PersistentActions.RUNIC_TATTOO))
                             return;
@@ -1147,7 +1156,7 @@ public static class ClassFeats
                         }
 
                         appliedRune.Id = ModData.QEffectIds.TattooedRune;
-                        // Invokeable once per day
+                        // Invokable once per day
                         appliedRune.AfterInvokingRune += async (drThis, invokeAction, drInvoked) =>
                         {
                             if (drInvoked == drThis)
@@ -1472,9 +1481,8 @@ public static class ClassFeats
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
             })
-            .WithPrerequisite(
-                ModData.FeatNames.RuneSinger,
-                "Rune-Singer");
+            .WithPrerequisite(ModData.FeatNames.RuneSinger, "Rune-Singer")
+            .WithInvokeRunePrereq();
         
         // Terrifying Invocation
         yield return new TrueFeat(
@@ -1564,6 +1572,7 @@ public static class ClassFeats
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
             })
+            .WithInvokeRunePrereq()
             .WithInappropriateBecauseOfBadInventory((values, inventory) =>
                 values.GetProficiency(Trait.Intimidation)
                     is Proficiency.UntrainedWithLevel
@@ -1673,13 +1682,14 @@ public static class ClassFeats
                             // for runes that target items or runes. This is how I ensure
                             // that there are legal subtargets on the Creature.
                             var drawTarget = CommonRuneRules.CreateDrawActionTarget(
-                                    chosenRune.Rune, 2, 6);
+                                    chosenRune.Rune, 2);
                             drawTarget.SetOwnerAction(chosenRune.SourceAction!);
 
                             List<Creature> possibleDropoffs = caster.Battle.AllCreatures
                                 /*.Where(cr =>
                                     chosenRune.Rune.DrawProperties.IsLegalTarget(caster, cr))*/
                                 .Where(cr =>
+                                    // ReSharper disable once ConstantConditionalAccessQualifier
                                     drawTarget?.IsLegalTarget(caster, cr)
                                     ?? false)
                                 .ToList();
@@ -1839,31 +1849,38 @@ public static class ClassFeats
                                                 $"Trace a diacritic Rune on {runeName}.",
                                                 action.Illustration,
                                                 qfBuff.Owner,
-                                                async () =>
-                                                {
-                                                    if (await CommonRuneRules.AskToTraceARune(
-                                                            qfBuff.Owner,
-                                                            runeFilter: legalDiacritics.Contains,
-                                                            targetFilter: cr => cr == dr.Owner,
-                                                            canBeCanceled: true,
-                                                            adjustAction: diacriticTrace =>
-                                                            {
-                                                                (diacriticTrace.Tag as RuneActionTag)?.ChosenDrawnRune =
-                                                                    dr;
-                                                                diacriticTrace.WithAdjustTarget<CreatureTarget>(crTar =>
-                                                                    crTar.CreatureTargetingRequirements.RemoveAll(req =>
-                                                                        req is MaximumRangeCreatureTargetingRequirement));
-                                                            })
-                                                        is not null or CancelOption or PassViaButtonOption)
-                                                    {
-                                                        qfBuff.ExpiresAt = ExpirationCondition.Immediately;
-                                                        qfThis.UsedUpPermanently = true;
-                                                    }
-                                                })
+                                                async () => {})
                                             // Free action isn't triggered.
                                             // This is a bonus effect you choose to use.
                                             .WithDoesNotCountAsYourTriggerResponse()
                                             .WithTriggerReason($"You Traced {runeName} on {runeTarget}.");
+
+                                        reactOpt.Action = async () =>
+                                        {
+                                            if (await CommonRuneRules.AskToTraceARune(
+                                                    qfBuff.Owner,
+                                                    runeFilter: legalDiacritics.Contains,
+                                                    targetFilter: cr => cr == dr.Owner,
+                                                    canBeCanceled: true,
+                                                    adjustAction: diacriticTrace =>
+                                                    {
+                                                        (diacriticTrace.Tag as RuneActionTag)?.ChosenDrawnRune =
+                                                            dr;
+                                                        diacriticTrace.WithAdjustTarget<CreatureTarget>(crTar =>
+                                                            crTar.CreatureTargetingRequirements.RemoveAll(req =>
+                                                                req is MaximumRangeCreatureTargetingRequirement));
+                                                    })
+                                                is null or CancelOption or PassViaButtonOption)
+                                            {
+                                                return false;
+                                            }
+                                            else
+                                            {
+                                                qfBuff.ExpiresAt = ExpirationCondition.Immediately;
+                                                qfThis.UsedUpPermanently = true;
+                                                return true;
+                                            }
+                                        };
 
                                         return reactOpt;
                                     },
@@ -2277,7 +2294,8 @@ public static class ClassFeats
                     return new ActionPossibility(vci)
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
-            });
+            })
+            .WithInvokeRunePrereq();
         
         // Words, Fly Free
         yield return new TrueFeat(
@@ -2549,6 +2567,7 @@ public static class ClassFeats
                 
                 OptionalDependencies.FinishEdifyingTrace(qfFeat);
             })
+            .WithTraceRunePrereq()
             .WithInappropriateBecauseOfBadInventory((values, _) =>
                 RequiresOneCreatureRune(values)
                 ?? (ModLoader.RecallWeaknessAction is not null
@@ -2643,7 +2662,7 @@ public static class ClassFeats
                                             .ToArray(),
                                         item =>
                                         {
-                                            (Item heldItem, Item rune) = ((Item Weapon, Item Rune))item.Tag!;
+                                            (Item heldItem, Item _) = ((Item Weapon, Item Rune))item.Tag!;
                                             return new ComboBoxInformation(
                                                 item.Illustration,
                                                 item.Nickname ?? item.Name,
@@ -3118,7 +3137,8 @@ public static class ClassFeats
                     return new ActionPossibility(chain)
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
-            });
+            })
+            .WithInvokeRunePrereq();
         
         // Clashing Compound Invocation
         yield return new TrueFeat(
@@ -3280,7 +3300,8 @@ public static class ClassFeats
                             });
                     }
                 };
-            });
+            })
+            .WithInvokeRunePrereq();
         
         // Overloaded Ammunition
         // PETR: Special ammunition, explosive ammunition
@@ -3291,9 +3312,7 @@ public static class ClassFeats
                 "You have mastered the art of singing your runes.",
                 $"You can {ModData.FeatNames.TraceRune.ToLink("Trace a Rune")} with song once per round instead of once per encounter.",
                 [Trait.Runesmith])
-            .WithPrerequisite(
-                ModData.FeatNames.RuneSinger,
-                "Rune-Singer")
+            .WithPrerequisite(ModData.FeatNames.RuneSinger, "Rune-Singer")
             .WithPrerequisite(
                 values => values.HasFeat(FeatName.ExpertPerformance),
                 "You must be an expert in Performance.");
@@ -3396,7 +3415,8 @@ public static class ClassFeats
                     return new ActionPossibility(aci)
                         .WithPossibilityGroup(ModData.PossibilityGroups.INVOKING_RUNES);
                 };
-            });
+            })
+            .WithInvokeRunePrereq();
         
         // Distant Invocation
         yield return new TrueFeat(
@@ -3432,7 +3452,9 @@ public static class ClassFeats
                 
                 If this damage reduces the runestone to 0 Hit Points, it explodes outward toward the attacker. If the attacker is within 15 feet, the rune etched upon the runestone invokes automatically, applying its invocation effect to the attacker. The attacker is the only one affected by the invocation, even if the rune could normally affect multiple creatures.
                 
-                You can maintain only a single orbiting rune at any given time. If you try to create a second, the first one shatters.
+                The runestone’s magic is capable of maintaining the traced rune for up to 1 minute as it floats around you, instead of its usual duration. You can maintain only a single orbiting rune at any given time; if you try to create a second, the first one shatters.
+                
+                {b}Precombat preparations:{/b} You can choose a rune to have orbiting you at any time outside combat.
                 """,
                 [Trait.Concentrate, Trait.Earth, Trait.Runesmith])
             .WithActionCost(1)
@@ -3440,6 +3462,18 @@ public static class ClassFeats
             {
                 qfFeat.AddToOffenseBlock = qfThis =>
                     qfThis.Name!.WithTag("b") + " [concentrate] Trace a Rune on an orbiting stone. It has 10 HP. Strikes have a 50% chance to hit the stone, and if it's destroyed, the rune is invoked onto the attacker if they're within 15 feet.";
+
+                qfFeat.StartOfCombat = async qfThis =>
+                {
+                    if (qfThis.Owner.PersistentCharacterSheet?.Calculated.GetTag<Rune>(ORBITING_RUNESTONE_KEY)
+                        is not { } preparedOrbit)
+                        return;
+
+                    await qfThis.Owner.Battle.GameLoop.FullCast(
+                        OrbitingRunestone(qfThis.Owner, preparedOrbit)
+                            .WithActionCost(0)
+                            .WithExtraTrait(Trait.DoesNotProvoke));
+                };
                 
                 qfFeat.ProvideSectionIntoSubmenu = (qfThis, submenu) =>
                 {
@@ -3448,11 +3482,11 @@ public static class ClassFeats
                                 ?.GetKnownRunes(qfThis.Owner)
                                 .Where(rune => rune.InvocationProperties.DealsDamage)
                                 .ToList()
-                            is not {} knownRunes
+                            is not { } knownRunes
                         || knownRunes.Count < 1)
                         return null;
 
-                    CombatAction orbitForDisplay = OrbitingRunestone(null);
+                    CombatAction orbitForDisplay = OrbitingRunestone(qfThis.Owner, null);
                     SubmenuPossibility subMenu = new SubmenuPossibility(
                         orbitForDisplay.Illustration,
                         "Orbiting Runestone")
@@ -3462,7 +3496,7 @@ public static class ClassFeats
                             new PossibilitySection("Orbiting Runestone")
                             {
                                 Possibilities = knownRunes
-                                    .Select(OrbitingRunestone)
+                                    .Select(rune => OrbitingRunestone(qfThis.Owner, rune))
                                     .Select(action => new ActionPossibility(action))
                                     .ToList<Possibility>()
                             }
@@ -3473,108 +3507,6 @@ public static class ClassFeats
                     {
                         Possibilities = [subMenu]
                     };
-
-                    CombatAction OrbitingRunestone(Rune? rune)
-                    {
-                        CombatAction orbit = new CombatAction(
-                                qfThis.Owner,
-                                rune is null
-                                    ? ModData.Illustrations.EtchRune
-                                    : new SuperimposedIllustration(
-                                        ModData.Illustrations.EtchRune,
-                                        new SmallerIllustration(
-                                            rune.Illustration,
-                                            0.666f)),
-                                "Orbiting Runestone" + (rune is not null ? $" ({rune.WordName})" : null),
-                                [ModData.ModTrait, Trait.Concentrate, Trait.Earth, Trait.Runesmith],
-                                $$"""
-                                 {i}You create a runestone that floats around and protects you.{/i}
-                                 
-                                 Trace {{(rune is null ? "a Rune with a damaging invocation on the runestone, even if the rune could not normally be applied to an object" : $"{rune.Illustration.IllustrationAsIconString}{rune.FullName.WithTag("i")} on the runestone".WithColor("Blue"))}}. The runestone has 10 Hit Points.
-
-                                 Each time a creature successfully Strikes you, attempt a DC 11 flat check. On a success, the runestone blocks the attack, so the attack first damages the runestone and then applies any remaining damage to you.
-
-                                 If this damage reduces the runestone to 0 Hit Points, it explodes outward toward the attacker. If the attacker is within 15 feet, the rune etched upon the runestone invokes automatically, applying its invocation effect to the attacker. The attacker is the only one affected by the invocation, even if the rune could normally affect multiple creatures.
-
-                                 You can maintain only a single orbiting rune at any given time. If you try to create a second, the first one shatters.
-                                 """,
-                                Target.Self())
-                            .WithActionCost(1)
-                            /*.WithSoundEffect(SfxName.Abjuration)*/;
-
-                        if (rune is not null)
-                            orbit.WithEffectOnSelf(async (action, caster) =>
-                            {
-                                Item runestone = new Item(ModData.Illustrations.EtchRune, "Orbiting Runestone", Trait.CannotBeHeldInHands, Trait.Worn, Trait.EncounterEphemeral);
-                                caster.CarriedItems.Add(runestone);
-                                CombatAction traceRune = CommonRuneRules
-                                    .CreateTraceAction(caster, rune, 1)
-                                    .WithActionCost(0);
-                                
-                                bool hasManipulate = traceRune.Traits.Remove(Trait.Manipulate);
-
-                                // If the rune failed to apply due to an error, do not raise the shield
-                                if (await CommonRuneRules.DrawRuneOnCreature(
-                                            traceRune, caster, rune, runestone,
-                                            // You can apply illegal runes to yourself
-                                            ignoreUsageRequirements: true,
-                                            // Apply it if the action is not disrupted
-                                            doNotApplyImmediately: true)
-                                        is not { } drawnRunes
-                                    || drawnRunes.LastOrDefault() is not { } drawnRune)
-                                {
-                                    action.RevertRequested = true;
-                                    return;
-                                }
-
-                                // Disrupt it
-                                if (hasManipulate)
-                                {
-                                    CombatAction phantomManipulate = CombatAction.CreateSimple(
-                                            action.Owner, action.Name,
-                                            Trait.Manipulate, Trait.DoNotShowInCombatLog)
-                                        .WithIllustration(action.Illustration)
-                                        .WithActionCost(0);
-                                    await phantomManipulate.Fullcast(phantomManipulate.Owner);
-                                    if (phantomManipulate.Disrupted)
-                                    {
-                                        action.Disrupted = true;
-                                        return;
-                                    }
-                                }
-                                
-                                // Remove existing 
-                                caster.RemoveAllQEffects(qf =>
-                                    qf.Traits.Contains(ModData.Traits.Orbiting));
-
-                                Sfxs.Play(traceRune.SoundEffectName);
-
-                                drawnRune.Traits.Add(ModData.Traits.Orbiting);
-                                drawnRune.DrawnOn = runestone;
-                                drawnRune.DisableRune(true);
-                                // It's okay to do this because Atryl is the only
-                                // rune that uses .Value, and its functionality is
-                                // being suppressed as a runestone.
-                                drawnRune.HideValue = false;
-                                drawnRune.Value = 10;
-                                const string newDescription =
-                                    "{Blue}{b}(Orbiting Runestone){/b}{/Blue} When you are hit with a Strike, attempt a DC 11 flat check. On a success, the runestone blocks the attack, taking the damage. If destroyed, and the attacker is within 15 feet, detonate the rune's invocation effects onto the attacker.";
-                                if (drawnRune.ItemDescriptionGenerator is not null)
-                                    drawnRune.ItemDescriptionGenerator = (_, _) => newDescription;
-                                else
-                                    drawnRune.Description = newDescription;
-                                drawnRune.UpdateDescription();
-                                drawnRune.SpawnsAura = _ => new OrbitingRunestoneAuraAnimation();
-                                drawnRune.DoNotShowUpOverhead = true;
-                                drawnRune.WhenExpires += _ => caster.CarriedItems.Remove(runestone);
-                                
-                                caster.AddQEffect(drawnRune);
-
-                                CommonRuneRules.LogNewRune(caster, drawnRune.Rune, caster, runestone);
-                            });
-
-                        return orbit;
-                    }
                 };
 
                 qfFeat.YouAreDealtDamageEvent = async (qfThis, dEvent) =>
@@ -3588,7 +3520,7 @@ public static class ClassFeats
                         return;
 
                     // Make a flat check
-                    (CheckResult result, string rollText, int roll) = Checks.RollFlatCheckWithRoll(11);
+                    (CheckResult result, string _, int roll) = Checks.RollFlatCheckWithRoll(11);
                     result = (CheckResult)Math.Clamp((int)result, (int)CheckResult.Failure, (int)CheckResult.Success);
                     qfThis.Owner.Overhead(
                         $"{((SimpleIllustration)(IllustrationName.BlueD20)).IllustrationAsIconString} {result.GreenifySentenceCaseNoBold()}",
@@ -3619,7 +3551,152 @@ public static class ClassFeats
                         drOrbit.ExpiresAt = ExpirationCondition.Immediately;
                     }
                 };
+
+                return;
+
+                CombatAction OrbitingRunestone(Creature runesmith, Rune? rune)
+                {
+                    CombatAction orbit = new CombatAction(
+                            runesmith,
+                            rune is null
+                                ? ModData.Illustrations.EtchRune
+                                : new SuperimposedIllustration(
+                                    ModData.Illustrations.EtchRune,
+                                    new SmallerIllustration(
+                                        rune.Illustration,
+                                        0.666f)),
+                            "Orbiting Runestone" + (rune is not null ? $" ({rune.WordName})" : null),
+                            [ModData.ModTrait, Trait.Concentrate, Trait.Earth, Trait.Runesmith],
+                            $$"""
+                             {i}You create a runestone that floats around and protects you.{/i}
+                             
+                             Trace {{(rune is null ? "a Rune with a damaging invocation on the runestone, even if the rune could not normally be applied to an object" : $"{rune.Illustration.IllustrationAsIconString}{rune.FullName.WithTag("i")} on the runestone".WithColor("Blue"))}}. The runestone has 10 Hit Points.
+
+                             Each time a creature successfully Strikes you, attempt a DC 11 flat check. On a success, the runestone blocks the attack, so the attack first damages the runestone and then applies any remaining damage to you.
+
+                             If this damage reduces the runestone to 0 Hit Points, it explodes outward toward the attacker. If the attacker is within 15 feet, the rune etched upon the runestone invokes automatically, applying its invocation effect to the attacker. The attacker is the only one affected by the invocation, even if the rune could normally affect multiple creatures.
+
+                             You can maintain only a single orbiting rune at any given time. If you try to create a second, the first one shatters.
+                             """,
+                            Target.Self())
+                        .WithActionCost(1)
+                        /*.WithSoundEffect(SfxName.Abjuration)*/;
+
+                    if (rune is not null)
+                        orbit.WithEffectOnSelf(async (action, caster) =>
+                        {
+                            Item runestone = new Item(
+                                ModData.Illustrations.EtchRune,
+                                "Orbiting Runestone",
+                                Trait.CannotBeHeldInHands, Trait.Worn, Trait.EncounterEphemeral);
+                            caster.CarriedItems.Add(runestone);
+                            
+                            CombatAction traceRune = CommonRuneRules
+                                .CreateTraceAction(caster, rune, 1)
+                                .WithActionCost(0);
+                            
+                            bool hasManipulate = traceRune.Traits.Remove(Trait.Manipulate);
+
+                            // If the rune failed to apply due to an error, do not raise the shield
+                            if (await CommonRuneRules.DrawRuneOnCreature(
+                                        traceRune, caster, rune, runestone,
+                                        // You can apply illegal runes to yourself
+                                        ignoreUsageRequirements: true,
+                                        // Apply it if the action is not disrupted
+                                        doNotApplyImmediately: true)
+                                    is not { } drawnRunes
+                                || drawnRunes.LastOrDefault() is not { } drawnRune)
+                            {
+                                action.RevertRequested = true;
+                                return;
+                            }
+
+                            // Disrupt it
+                            if (hasManipulate)
+                            {
+                                CombatAction phantomManipulate = CombatAction.CreateSimple(
+                                        action.Owner, action.Name,
+                                        Trait.Manipulate, Trait.DoNotShowInCombatLog)
+                                    .WithIllustration(action.Illustration)
+                                    .WithActionCost(0);
+                                await phantomManipulate.Fullcast(phantomManipulate.Owner);
+                                if (phantomManipulate.Disrupted)
+                                {
+                                    action.Disrupted = true;
+                                    return;
+                                }
+                            }
+                            
+                            // Remove existing 
+                            caster.RemoveAllQEffects(qf =>
+                                qf.Traits.Contains(ModData.Traits.Orbiting));
+
+                            Sfxs.Play(traceRune.SoundEffectName);
+
+                            // Modify and apply effect.
+                            drawnRune.WithDrawDuration(ModData.Traits.Orbiting);
+                            drawnRune.DrawnOn = runestone;
+                            drawnRune.DisableRune(true);
+                            // It's okay to do this because Atryl is the only
+                            // rune that uses .Value, and its functionality is
+                            // being suppressed as a runestone.
+                            drawnRune.HideValue = false;
+                            drawnRune.Value = 10;
+                            drawnRune.Name = $"Orbiting Runestone ({drawnRune.Rune.WordName})";
+                            string newDescription =
+                                $"{{Blue}}{{b}}(Orbiting Runestone){{/b}}{{/Blue}} When you are hit with a Strike, attempt a DC 11 flat check. On a success, the runestone blocks the attack, taking the damage. If destroyed, and the attacker is within 15 feet, detonate {drawnRune.ToString()}'s invocation effects onto the attacker.";
+                            if (drawnRune.ItemDescriptionGenerator is not null)
+                                drawnRune.ItemDescriptionGenerator = (_, _) => newDescription;
+                            else if (drawnRune.DiacriticDescriptionGenerator is not null)
+                                drawnRune.DiacriticDescriptionGenerator = (_, _) => newDescription;
+                            else if (drawnRune.DescriptionGenerator is not null)
+                                drawnRune.DescriptionGenerator = _ => newDescription;
+                            else
+                                drawnRune.Description = newDescription;
+                            drawnRune.UpdateDescription();
+                            drawnRune.SpawnsAura = _ => new OrbitingRunestoneAuraAnimation();
+                            drawnRune.DoNotShowUpOverhead = true;
+                            drawnRune.WhenExpires += _ => caster.CarriedItems.Remove(runestone);
+                            
+                            caster.AddQEffect(drawnRune);
+
+                            CommonRuneRules.LogNewRune(caster, drawnRune.Rune, caster, runestone);
+                        });
+
+                    return orbit;
+                }
             })
+            .WithOnSheet(values =>
+            {
+                if (RunicRepertoireTag.GetRepertoire(values)
+                            ?.GetKnownRunes(values)
+                            .Where(rune => rune.InvocationProperties.DealsDamage)
+                            .ToList()
+                        is not { } knownRunes
+                    || knownRunes.Count < 1)
+                    return;
+                
+                values.AddSelectionOption(new LimitedTextSelectionOption(
+                        "OrbitingRunestonePrecombatPreparation",
+                        "Orbiting Runestone",
+                        SelectionOption.PRECOMBAT_PREPARATIONS_LEVEL,
+                        [
+                            ..knownRunes
+                                .Select(rune =>
+                                    new FeatlikeChoice(
+                                        $"OrbitingRunestone.{rune.ToWordString()}",
+                                        rune.FullName)
+                                    {
+                                        Illustration = rune.Illustration,
+                                        TextCreator = () =>
+                                            $"You gain the benefits of the {rune.ToString().WithLink(rune.ToFeatTechnicalName())} rune as an {ModData.FeatNames.OrbitingRunestone.ToLink("Orbiting Runestone")} at the start of each combat.",
+                                        Apply = values2 =>
+                                            values2.Tags.TryAdd(ORBITING_RUNESTONE_KEY, rune)
+                                    })
+                        ])
+                    .WithIsOptional());
+            })
+            .WithTraceRunePrereq()
             .WithInappropriateBecauseOfBadInventory((values, _) => RequiresOneDamagingRune(values));
 
         #endregion
@@ -3763,6 +3840,8 @@ public static class ClassFeats
                     return dance;
                 };
             })
+            .WithTraceRunePrereq()
+            .WithInvokeRunePrereq()
             .WithInappropriateBecauseOfBadInventory(FeatInventoryRequirements.RequiresMeleeWeapon);
 
         // Define the Canvas
@@ -3948,7 +4027,7 @@ public static class ClassFeats
                                 }
                             };
                             caster.AddQEffect(controller);
-                            Zone canvas = Zone.SpawnStaticAndApply(
+                            Zone.SpawnStaticAndApply(
                                 controller, targets.ChosenTiles,
                                 zone =>
                                 {
@@ -3972,7 +4051,8 @@ public static class ClassFeats
                         ]
                     };
                 };
-            });
+            })
+            .WithTraceRunePrereq();
 
         // Henge Gate
         yield return new TrueFeat(
@@ -4155,7 +4235,7 @@ public static class ClassFeats
                                             CommonRuneRules.LogNewRune(hengeGate.Owner, runeDrawn.Rune, target, runeDrawn.DrawnOn);
                                         });
                                 caster.AddQEffect(controller);
-                                Zone gateZone = Zone.SpawnStaticAndApply(controller, gateTiles.ToList(), zone =>
+                                Zone.SpawnStaticAndApply(controller, gateTiles.ToList(), zone =>
                                 {
                                     zone.TileEffectCreator = tile =>
                                     {
@@ -4225,10 +4305,11 @@ public static class ClassFeats
                             -1,
                             thrown,
                             strikeMods)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Unerring Runic Attraction",
                             IllustrationName.TargetSheet,
-                            thrown)
+                            thrown,
+                            item)
                         .WithExtraTrait(0, ModData.ModTrait)
                         .WithDescription(StrikeRules.CreateBasicStrikeDescription4(
                             strikeMods,
@@ -4302,10 +4383,11 @@ public static class ClassFeats
 
         // Unbounded Invocations
         yield return new TrueFeat(
-            ModData.FeatNames.UnboundedInvocations, 18,
-            "Your words can shake the very foundations of the world.",
-            "When you Invoke Runes, you can invoke any number of runes within 30 feet instead of just two.",
-            [Trait.Runesmith]);
+                ModData.FeatNames.UnboundedInvocations, 18,
+                "Your words can shake the very foundations of the world.",
+                "When you Invoke Runes, you can invoke any number of runes within 30 feet instead of just two.",
+                [Trait.Runesmith])
+            .WithInvokeRunePrereq();
 
         #endregion
 
@@ -4319,9 +4401,7 @@ public static class ClassFeats
                 "You are a once-in-a-generation genius.",
                 "You can Trace a Rune with song at will and at a range of 60 feet.",
                 [Trait.Runesmith])
-            .WithPrerequisite(
-                ModData.FeatNames.ProdigalRuneSinger,
-                "Prodigal Rune-Singer")
+            .WithPrerequisite(ModData.FeatNames.ProdigalRuneSinger, "Prodigal Rune-Singer")
             .WithPrerequisite(
                 values => values.HasFeat(FeatName.LegendaryPerformance),
                 "You must be an expert in Performance.");
@@ -4362,7 +4442,10 @@ public static class ClassFeats
                 ai.GainBonusToAC(
                     CommonShieldRules.GetAC(shield)!.Value
                     + 1 // Always better than standard Raise a Shield
-                    + (rune.Id is RuneId.Holtrik && !self.HasEffect(qf => qf is DrawnRune dr && dr.Rune.Id == RuneId.Holtrik) ? 1 : 0) // Include status bonus from Holtrik
+                    + (rune.Id is RuneId.Holtrik
+                       && !self.HasEffect(qf =>
+                           qf is DrawnRune { Rune.Id: RuneId.Holtrik })
+                        ? 1 : 0) // Include status bonus from Holtrik
                     )));
         
         knockThisRune.Description = CommonRuneRules.StatBlocks
@@ -4547,11 +4630,13 @@ public static class ClassFeats
                     Sfxs.Play(SfxName.OminousActivation);
                     caster.Overhead($"Choose a rune ({i+1}/2)", Color.White);
 
-                    List<Option> awaitableOptions = runeOptions
-                        .Select(pair => pair.Option)
-                        .Append(new CancelOption(true))
-                        .Append(new PassViaButtonOption(" Revert action "))
-                        .ToList();
+                    List<Option> awaitableOptions =
+                    [
+                        .. runeOptions
+                            .Select(pair => pair.Option),
+                        new CancelOption(true),
+                        new PassViaButtonOption(" Revert action ")
+                    ];
                     
                     // Select an invocation
                     Option chosenOption = (await caster.Battle.SendRequest(
@@ -4669,11 +4754,42 @@ public static class ClassFeats
 
     public static TrueFeat WithTraceRunePrereq(this TrueFeat ft)
     {
-        ft.WithPrerequisite(
+        ft.WithPrerequisite(TraceRunePrereq());
+        return ft;
+    }
+    
+    public static Feat WithTraceRunePrereq(this Feat ft)
+    {
+        ft.WithPrerequisite(TraceRunePrereq());
+        return ft;
+    }
+
+    public static TrueFeat WithInvokeRunePrereq(this TrueFeat ft)
+    {
+        ft.WithPrerequisite(InvokeRunePrereq());
+        return ft;
+    }
+    
+    public static Feat WithInvokeRunePrereq(this Feat ft)
+    {
+        ft.WithPrerequisite(InvokeRunePrereq());
+        return ft;
+    }
+
+    public static Prerequisite TraceRunePrereq()
+    {
+        return new Prerequisite(
             values =>
                 values.HasFeat(ModData.FeatNames.TraceRune)
                 || values.HasFeat(ModData.FeatNames.TracingStudies),
-            "You must be able to Trace Runes.");
-        return ft;
+            "You must know the Trace Rune action.");
+    }
+
+    public static Prerequisite InvokeRunePrereq()
+    {
+        return new Prerequisite(
+            values =>
+                values.HasFeat(ModData.FeatNames.InvokeRune),
+            "You must know the Invoke Rune action.");
     }
 }

@@ -44,20 +44,32 @@ public static class Ready
                     (qfThis, cr) => cr.EnemyOf(qfThis.Owner),
                     qfTech =>
                     {
+                        // Standard movement-based actions
                         qfTech.AfterYouMoveOneSquare = async (qfTech2, action, style, before, after) =>
                         {
                             if (action is null
                                 || style is null
                                 || !action.HasTrait(Trait.Move)
                                 || action.HasTrait(Trait.DoesNotProvoke)
-                                || brace.Owner.DistanceTo(qfTech.Owner) > brace.Owner.Space.ActualReach)
+                                || brace.Owner.DistanceTo(qfTech2.Owner) > brace.Owner.Space.ActualReach)
                                 return;
 
                             await response.Response.Invoke(new ReadyEvent(trigger, response, brace)
                             {
-                                Creatures = [ qfTech.Owner ],
+                                Creatures = [ qfTech2.Owner ],
                                 Actions = [ action ]
                             });
+                        };
+                        
+                        // Non-standard move action whitelist
+                        qfTech.AfterYouTakeAction = async (qfTech2, action) =>
+                        {
+                            if (action.Name is /*"Burrow" or*/ "Unburrow")
+                                await response.Response.Invoke(new ReadyEvent(trigger, response, brace)
+                                {
+                                    Creatures = [ qfTech2.Owner ],
+                                    Actions = [ action ]
+                                });
                         };
                     });
 
@@ -65,10 +77,12 @@ public static class Ready
                 {
                     brace.Owner.AddQEffect(new QEffect(
                         "Bracing",
-                        "Your Strikes with brace weapons deal an additional 2 precision damage for each weapon damage die.\n\nThis effect doesn't apply during your turn.\n\n",
+                        "Your Strikes with brace weapons deal an additional 2 precision damage for each weapon damage die.\n\n{Red}This benefit doesn't apply during your turn.{/Red}\n",
                         ExpirationCondition.ExpiresAtStartOfYourTurn,
                         brace.Owner,
-                        ModData.Illustrations.Ready)
+                        brace.Owner.Weapons.FirstOrDefault(wep =>
+                                wep.HasTrait(ModData.Traits.Brace))?.Illustration
+                            ?? ModData.Illustrations.Ready)
                     {
                         YourStrikeMayDealPrecisionDamage = (qfThis, action, defender) =>
                         {
@@ -90,7 +104,7 @@ public static class Ready
         
         Triggers.Add(new ReadyTrigger(
             "Footwork",
-            "An enemy ends a move action adjacent to you, and that action wasn't Step or a similar action",
+            "An enemy ends a move action within their reach of you, and that action wasn't Step or a similar action",
             typeof(Creature),
             null,
             (trigger, response, footwork) =>
@@ -99,13 +113,12 @@ public static class Ready
                     (qfThis, cr) => cr.EnemyOf(qfThis.Owner),
                     qfTech =>
                     {
-                        qfTech.AfterYouTakeAction = async (qfThis, action) =>
+                        qfTech.AfterYouTakeAction = async (qfTech2, action) =>
                         {
                             if (!action.HasTrait(Trait.Move)
                                 || action.HasTrait(Trait.DoesNotProvoke)
                                 || action.ActionId == ActionId.Step
-                                || action.TilesMoved == 0
-                                || !qfThis.Owner.IsAdjacentTo(footwork.Owner))
+                                || qfTech2.Owner.DistanceTo(footwork.Owner) > qfTech2.Owner.Space.ActualReach)
                                 return;
                             
                             await response.Response.Invoke(new ReadyEvent(trigger, response, footwork)
@@ -128,6 +141,7 @@ public static class Ready
                     cr => cr.EnemyOf(hold.Owner),
                     qfTech =>
                     {
+                        // Standard movement-based actions
                         qfTech.AfterYouMoveOneSquare = async (qfTech2, action, style, previous, next) =>
                         {
                             if (action is null || style is null)
@@ -162,11 +176,22 @@ public static class Ready
                             
                             await response.Response.Invoke(new ReadyEvent(trigger, response, hold)
                             {
-                                Creatures = [ qfTech.Owner ],
+                                Creatures = [ qfTech2.Owner ],
                                 Tag = promptWeapons
                             });
 
                             hold.Owner.RemoveAllQEffects(qf => qf == allowRangedAttacks);
+                        };
+                        
+                        // Non-standard move action whitelist
+                        qfTech.AfterYouTakeAction = async (qfTech2, action) =>
+                        {
+                            if (action.Name is /*"Burrow" or*/ "Unburrow")
+                                await response.Response.Invoke(new ReadyEvent(trigger, response, hold)
+                                {
+                                    Creatures = [ qfTech2.Owner ],
+                                    Actions = [ action ]
+                                });
                         };
                     });
 
@@ -475,7 +500,7 @@ public static class Ready
     {
         ModManager.RegisterActionOnEachCreature(cr =>
         {
-            if (cr.HasTrait(Trait.Mindless))
+            if (cr.HasTrait(Trait.Mindless) || cr.HasTrait(Trait.Object))
                 return;
             
             QEffect readyLoader = new QEffect()

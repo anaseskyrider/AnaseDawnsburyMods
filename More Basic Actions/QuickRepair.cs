@@ -1,4 +1,5 @@
 using Dawnsbury.Audio;
+using Dawnsbury.Core.Animations.Movement;
 using Dawnsbury.Core.CharacterBuilder.Feats;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.Common;
@@ -9,6 +10,7 @@ using Dawnsbury.Core.Mechanics.Core;
 using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Targeting;
 using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
+using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
 using Dawnsbury.Core.Roller;
@@ -16,7 +18,6 @@ using Dawnsbury.Display;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.Display.Text;
 using Dawnsbury.Modding;
-using Dawnsbury.Mods.MoreShields;
 
 namespace Dawnsbury.Mods.MoreBasicActions;
 
@@ -54,98 +55,12 @@ public static class QuickRepair
                         qfFeat.Description = qfFeat.Description?.Replace("constructs and armor", "constructs, armor, and shields");
                     
                     qfFeat.ProvideContextualAction = qfThis =>
-                    {
-                        if (qfThis.Owner.Battle.AllCreatures
-                                .Where(cr =>
-                                    qfThis.Owner.FriendOf(cr)
-                                    && qfThis.Owner.DistanceTo(cr) <= qfThis.Owner.Space.NaturalReach)
-                                .ToList()
-                            is not { } allies)
-                            return null;
-
-                        List<PossibilitySection> sections = [];
-                        
-                        Proficiency craftingTraining = qfThis.Owner.PersistentCharacterSheet?.Calculated.GetProficiency(Trait.Crafting) ?? Proficiency.Trained;
-
-                        // Heal a construct
-                        if (allies.Any(cr => cr.HasTrait(Trait.Construct) && cr.Damage > 0))
-                        {
-                            List<Possibility> repairLevels = [];
-                            for (Proficiency i = Proficiency.Trained; i <= Proficiency.Legendary; i += 2)
-                            {
-                                if (i <= craftingTraining)
-                                    repairLevels.Add((ActionPossibility) CreateQuickRepairForConstruct(qfThis.Owner, i, true));
-                            }
-                            
-                            if (repairLevels.Count > 0)
-                                sections.Add(new PossibilitySection("Heal a construct")
-                                {
-                                    Possibilities = repairLevels
-                                });
-                        }
-
-                        // Repair armor
-                        if (craftingTraining > Proficiency.Trained
-                            && allies.Any(cr => cr.HasEffect(QEffectId.BrokenArmor)))
-                        {
-                            CombatAction repairArmor = CreateQuickRepairForArmor(qfThis.Owner);
-                            sections.Add(new PossibilitySection("Repair armor")
-                            {
-                                Possibilities = [(ActionPossibility) repairArmor]
-                            });
-                        }
-                        
-                        // Repair Shield
-                        if (MoreShieldsIsLoaded)
-                        {
-                            List<Possibility> repairShields = [];
-
-                            foreach (Creature ally in allies)
-                            {
-                                List<Item> shields = ally
-                                    .HeldItems
-                                    .Concat(ally.CarriedItems
-                                        .Where(item => item.IsWorn))
-                                    .Where(OptionalDependencies.IsDamagedShield)
-                                    .ToList();
-                                repairShields.AddRange(shields
-                                    .Select(shield => (ActionPossibility) CreateQuickRepairForShield(
-                                        qfThis.Owner, ally, shield, craftingTraining, true))
-                                    .ToList());
-                            }
-                            
-                            repairShields.AddRange(qfThis.Owner.Battle.Map.AllTiles
-                                .Where(tile =>
-                                    tile.DistanceTo(qfThis.Owner) <= qfThis.Owner.Space.NaturalReach)
-                                .SelectMany(tile => tile.DroppedItems)
-                                .Where(OptionalDependencies.IsDamagedShield)
-                                .Select(shield => (ActionPossibility) CreateQuickRepairForShield(
-                                    qfThis.Owner, null, shield, craftingTraining, true))
-                                .ToList());
-                            
-                            if (repairShields.Count > 0)
-                                sections.Add(new PossibilitySection("Repair shield")
-                                {
-                                    Possibilities = repairShields
-                                });
-                        }
-
-                        if (sections.Count == 0)
-                            return null;
-
-                        SubmenuPossibility repairs = new SubmenuPossibility(
-                            ModData.Illustrations.QuickRepair,
-                            "Quick Repair")
-                        {
-                            SpellIfAny = CreateQuickRepairForDisplay(qfThis.Owner),
-                            Subsections = sections
-                        };
-
-                        return repairs;
-                    };
+                        NoPressureMovement.PressureExists(qfThis)
+                            ? CreateRepairMenu(qfThis.Owner, true)
+                            : null;
                 })
             // Use the construct-healing version as the example action.
-            .WithRulesBlockForCombatAction(cr => CreateQuickRepairForConstruct(cr, Proficiency.Trained, false));
+            .WithRulesBlockForCombatAction(cr => CreateRepairForConstruct(cr, Proficiency.Trained, false, true));
         ModManager.AddFeat(repairFeat);
 
         // Sacrifice Armor can be repaired.
@@ -163,59 +78,159 @@ public static class QuickRepair
         };
     }
 
-    internal static CombatAction CreateQuickRepairTemplate(Creature owner)
+    internal static CombatAction CreateRepairTemplate(Creature owner, string? subName, string rulesText, bool isQuick = true)
     {
-        return new CombatAction(
+        CombatAction repair = new CombatAction(
                 owner,
-                ModData.Illustrations.QuickRepair,
-                "Quick Repair",
-                [ModData.ModTrait, Trait.General, Trait.Manipulate, Trait.Skill],
-                "",
-                Target.Self())
-            .WithActionCost(1)
-            .WithActionId(ModData.ActionIds.QuickRepair)
-            .WithSoundEffect(SfxName.SwordStrike);
-    }
-
-    public static CombatAction CreateQuickRepairForDisplay(Creature owner)
-    {
-        return CreateQuickRepairTemplate(owner)
-            .WithIllustration(ModData.Illustrations.QuickRepair)
-            .WithActionCost(-1)
-            .WithDescription(
-                "You can repair damage, even in combat.",
+                ModData.Illustrations.Repair,
+                (isQuick ? "Quick " : null) + "Repair" + (subName is not null ? $" ({subName})" : null),
+                [
+                    ..((List<Trait?>)
+                        [ModData.ModTrait, isQuick ? null : ModData.Traits.ExplorationActivity, Trait.General, Trait.Manipulate, Trait.Skill])
+                    .Where(trait => trait.HasValue)
+                    .Cast<Trait>()
+                ],
                 $$"""
-                  Make a Crafting check. Choose one of the following effects, which determines the DC and result of your check.
-                  {{FeatUsages}}
-                  """);
+                  {i}You can repair damage{{(isQuick ? ", even in combat." : " to items and constructs.")}}{/i}
+                  
+                  {{rulesText}}
+                  """,
+                Target.Self())
+            .WithActionCost(isQuick ? 1 : 0)
+            .WithActionId(ModData.ActionIds.Repair)
+            .WithSoundEffect(SfxName.SwordStrike);
+        
+        if (!isQuick)
+            if (owner.HasFeat(ModData.FeatNames.QuickRepair))
+                repair.Description += "\n\n{Blue}{b}Quick Repair{/b} You can use this activity any number of times.{/Blue}";
+
+        return repair;
     }
 
-    public static CombatAction CreateQuickRepairForConstruct(Creature owner, Proficiency prof, bool inCombat)
+    public static SubmenuPossibility? CreateRepairMenu(Creature owner, bool isQuick)
+    {
+        if (owner.Battle.AllCreatures
+                .Where(cr =>
+                    owner.FriendOf(cr)
+                    && owner.DistanceTo(cr) <= owner.Space.NaturalReach)
+                .ToList()
+            is not { } allies)
+            return null;
+
+        List<PossibilitySection> sections = [];
+        
+        Proficiency craftingTraining = owner.PersistentCharacterSheet?.Calculated.GetProficiency(Trait.Crafting) ?? Proficiency.Trained;
+
+        // Heal a construct
+        if (owner.CanTakeTrainedOnlyActions(Trait.Crafting)
+            && allies.Any(cr =>
+                cr.HasTrait(Trait.Construct)
+                && (!isQuick || cr.Damage > 0)))
+        {
+            List<Possibility> repairLevels = [];
+            for (Proficiency i = Proficiency.Trained; i <= Proficiency.Legendary; i += 2)
+            {
+                if (i <= craftingTraining)
+                    repairLevels.Add((ActionPossibility) CreateRepairForConstruct(owner, i, true, isQuick));
+            }
+            
+            if (repairLevels.Count > 0)
+                sections.Add(new PossibilitySection("Heal a construct")
+                {
+                    Possibilities = repairLevels
+                });
+        }
+
+        // Repair armor
+        if ((craftingTraining > Proficiency.Trained || !isQuick)
+            && allies.Any(cr => cr.HasEffect(QEffectId.BrokenArmor)))
+        {
+            CombatAction repairArmor = CreateRepairForArmor(owner, isQuick);
+            sections.Add(new PossibilitySection("Repair armor")
+            {
+                Possibilities = [(ActionPossibility) repairArmor]
+            });
+        }
+        
+        // Repair Shield
+        if (MoreShieldsIsLoaded)
+        {
+            List<Possibility> repairShields = [];
+
+            foreach (Creature ally in allies)
+            {
+                List<Item> shields = ally
+                    .HeldItems
+                    .Concat(ally.CarriedItems
+                        .Where(item => item.IsWorn))
+                    .Where(OptionalDependencies.IsDamagedShield)
+                    .ToList();
+                repairShields.AddRange(shields
+                    .Select(shield => (ActionPossibility) CreateRepairForShield(
+                        owner, ally, shield, craftingTraining, true, isQuick))
+                    .ToList());
+            }
+            
+            repairShields.AddRange(owner.Battle.Map.AllTiles
+                .Where(tile =>
+                    tile.DistanceTo(owner) <= owner.Space.NaturalReach)
+                .SelectMany(tile => tile.DroppedItems)
+                .Where(OptionalDependencies.IsDamagedShield)
+                .Select(shield => (ActionPossibility) CreateRepairForShield(
+                    owner, null, shield, craftingTraining, true, isQuick))
+                .ToList());
+            
+            if (repairShields.Count > 0)
+                sections.Add(new PossibilitySection("Repair shield")
+                {
+                    Possibilities = repairShields
+                });
+        }
+
+        if (sections.Count == 0)
+            return null;
+
+        SubmenuPossibility repairs = new SubmenuPossibility(
+            ModData.Illustrations.Repair,
+            (isQuick ? "Quick " : null) + "Repair")
+        {
+            SpellIfAny = CreateRepairForDisplay(owner, isQuick),
+            Subsections = sections
+        };
+
+        return repairs;
+    }
+
+    public static CombatAction CreateRepairForDisplay(Creature owner, bool isQuick)
+    {
+        return CreateRepairTemplate(owner, null,
+                $"""
+                  Make a Crafting check. Choose one of the following effects, which determines the DC and result of your check.
+                  {FeatUsages}
+                  """,
+                isQuick)
+            .WithActionCost(isQuick ? -1 : 3);
+    }
+
+    public static CombatAction CreateRepairForConstruct(Creature owner, Proficiency prof, bool inCombat, bool isQuick)
     {
         DetermineBonusCreatureHealing(owner, prof, out int dc, out int bonusHealing);
         
-        CombatAction repairAction = CreateQuickRepairTemplate(owner)
-            .WithDescription(
+        CombatAction repairAction = CreateRepairTemplate(
+                owner,
+                $"DC {dc}",
                 $$"""
-                  {i}You can repair damage, even in combat.{/i}
-
                   {b}Range{/b} touch
-                  {Blue}{b}Targets{/b} 1 damaged construct{/Blue}
-                  {b}Requirements{/b} You must have a hand free.
+                  {Blue}{b}Targets{/b} 1 damaged construct{/Blue}{{(isQuick ? "{b}Requirements{/b} You must have a hand free." : null)}}
 
                   Make a Crafting check ({{S.SkillBonus(owner, Skill.Crafting)}}, {{prof.HumanizeLowerCase2()}}) against DC {{(inCombat ? dc : 15)}}.{{S.FourDegreesOfSuccess(
                       $"The construct regains 4d8{(bonusHealing > 0 ? $"+{bonusHealing}".WithTag("b") : null)} HP.",
                       $"The construct regains 2d8{(bonusHealing > 0 ? $"+{bonusHealing}".WithTag("b") : null)} HP.",
                       null,
-                      "The construct takes 1d8 bludgeoning damage.")}}
-
-                  Regardless of your result, the target is then temporarily immune to your Quick Repair for the rest of the day.{{(inCombat ? null : "\n\nIf you are at least expert with Crafting, you can choose to make the check at a higher DC for additional HP restored. At expert, you can choose DC 20 for +10 HP, master can choose DC 30 for +30 HP, and legendary can choose DC 40 for +50 HP.")}}
-                  """)
+                      "The construct takes 1d8 bludgeoning damage.")}}{{(isQuick ? "\n\nRegardless of your result, the target is then temporarily immune to your Quick Repair for the rest of the day." : null)}}{{(inCombat ? null : "\n\nIf you are at least expert with Crafting, you can choose to make the check at a higher DC for additional HP restored. At expert, you can choose DC 20 for +10 HP, master can choose DC 30 for +30 HP, and legendary can choose DC 40 for +50 HP.")}}
+                  """,
+                isQuick)
             .WithNewTarget(Target.AdjacentFriendOrSelf()
-                .WithAdditionalConditionOnTargetCreature((a, d) =>
-                    !a.HasFreeHand
-                        ? Usability.CommonReasons.NoFreeHandForManeuver
-                        : Usability.Usable)
                 .WithAdditionalConditionOnTargetCreature((a, d) =>
                     d.PersistentUsedUpResources.UsedUpActions.Contains("QuickRepairFrom:" + a.Name)
                         ? Usability.NotUsableOnThisCreature("immune")
@@ -264,7 +279,12 @@ public static class QuickRepair
                 
                 caster.Battle.Log($"{target.Name} has become immune to being healed by {caster.Name}'s Quick Repair for 1 day.");
             });
-        repairAction.WithFullRename($"Quick Repair (DC {dc})");
+        if (isQuick)
+            repairAction.WithAdjustTarget<CreatureTarget>(crTar =>
+                crTar.WithAdditionalConditionOnTargetCreature((a, d) =>
+                    !a.HasFreeHand
+                        ? Usability.CommonReasons.NoFreeHandForManeuver
+                        : Usability.Usable));
         
         return repairAction;
     }
@@ -314,26 +334,20 @@ public static class QuickRepair
         }
     }
 
-    public static CombatAction CreateQuickRepairForArmor(Creature owner)
+    public static CombatAction CreateRepairForArmor(Creature owner, bool isQuick)
     {
-        CombatAction repairAction = CreateQuickRepairTemplate(owner)
-            .WithDescription(
+        CombatAction repairAction = CreateRepairTemplate(
+                owner, "fix armor",
                 $$"""
-                  {i}You can repair damage, even in combat.{/i}
-
                   {b}Range{/b} touch
-                  {Blue}{b}Targets{/b} 1 creature with the broken armor condition{/Blue}
-                  {b}Requirements{/b} You must have a hand free.
+                  {Blue}{b}Targets{/b} 1 creature with the broken armor condition{/Blue}{{(isQuick ? "\n{b}Requirements{/b} You must have a hand free." : null)}}
 
                   Make a Crafting check ({{S.SkillBonus(owner, Skill.Crafting)}}) against DC 20. On a success, the target loses the broken armor condition.
 
-                  Regardless of your result, the target's armor cannot be repaired by any use of Quick Repair for the rest of the day.
-                  """)
+                  Regardless of your result, the target's armor cannot be repaired by any use of Repair for the rest of the day.
+                  """,
+                isQuick)
             .WithNewTarget(Target.AdjacentFriendOrSelf()
-                .WithAdditionalConditionOnTargetCreature((a, d) =>
-                    !a.HasFreeHand
-                        ? Usability.CommonReasons.NoFreeHandForManeuver
-                        : Usability.Usable)
                 .WithAdditionalConditionOnTargetCreature((a, d) =>
                     d.PersistentUsedUpResources.UsedUpActions.Contains("QuickRepairArmorFrom:" + a.Name)
                         ? Usability.NotUsableOnThisCreature("immune")
@@ -356,12 +370,17 @@ public static class QuickRepair
                     target.Battle.Log($"{target.ToColoredName()}'s broken armor has been repaired, and cannot be repaired by anyone's Quick Repair for 1 day.");
                 }
             });
-        repairAction.WithFullRename("Quick Repair (fix armor)");
+        if (isQuick)
+            repairAction.WithAdjustTarget<CreatureTarget>(crTar =>
+                crTar.WithAdditionalConditionOnTargetCreature((a, d) =>
+                    !a.HasFreeHand
+                        ? Usability.CommonReasons.NoFreeHandForManeuver
+                        : Usability.Usable));
         
         return repairAction;
     }
 
-    public static CombatAction CreateQuickRepairForShield(Creature owner, Creature? wielder, Item shield, Proficiency prof, bool inCombat)
+    public static CombatAction CreateRepairForShield(Creature owner, Creature? wielder, Item shield, Proficiency prof, bool inCombat, bool isQuick)
     {
         DetermineBonusItemHealing(owner, prof, out int bonusHealing);
         int healing = 5 + (inCombat ? bonusHealing : 0);
@@ -370,37 +389,38 @@ public static class QuickRepair
         string? ownerDesc = wielder is not null ? $"{wielder.Illustration.IllustrationAsIconString}{wielder?.ToColoredName()}" : null;
         string shieldDesc = $"{shield.Illustration.IllustrationAsIconString}{shield.Name}";
         
-        CombatAction repairAction = CreateQuickRepairTemplate(owner)
-            .WithDescription(
+        CombatAction repairAction = CreateRepairTemplate(
+                owner, shield.ShortName,
                 $$"""
-                  {i}You can repair damage, even in combat.{/i}
-
                   {b}Range{/b} touch
-                  {Blue}{b}Targets{/b} 1 damaged shield that is unattended or wielded by you or an ally{/Blue}
-                  {b}Requirements{/b} You must have a hand free.
+                  {Blue}{b}Targets{/b} 1 damaged shield that is unattended or wielded by you or an ally{/Blue}{{(isQuick ? "{b}Requirements{/b} You must have a hand free." : null)}}
 
                   Make a Crafting check ({{S.SkillBonus(owner, Skill.Crafting)}}, {{prof.HumanizeLowerCase2()}}) against DC {{dc}} ({{ownerDesc?.AddIfNotNull(null, "'s ")}}{{shieldDesc.WithColor("Blue")}}).{{(MoreShieldsIsLoaded ? $"\n\n{OptionalDependencies.DescribeHP(shield)}" : null)}}{{S.FourDegreesOfSuccess(
                       $"The shield regains {S.HeightenedVariable(healing*2, 10)} HP.",
                       $"The shield regains {S.HeightenedVariable(healing, 5)} HP.",
                       null,
                       "The shield takes 2d6 damage.")}}
-                  """)
+                  """,
+                isQuick)
             .WithNewTarget(
                 wielder is null
                     ? Target.Tile((self, tile) =>
                         self.CanSee(tile)
                         && self.DistanceTo(tile) <= self.Space.NaturalReach
                         && tile.DroppedItems.Contains(shield))
+                        .WithAdditionalSelfRequirement(a =>
+                            !a.HasFreeHand && isQuick
+                                ? Usability.CommonReasons.NoFreeHandForManeuver
+                                : Usability.Usable)
                     : Target.AdjacentFriendOrSelf()
                         .WithAdditionalConditionOnTargetCreature((a, d) =>
-                            !a.HasFreeHand
+                            !a.HasFreeHand && isQuick
                                 ? Usability.CommonReasons.NoFreeHandForManeuver
                                 : Usability.Usable))
             .WithActiveRollSpecification(new ActiveRollSpecification(
                 TaggedChecks.SkillCheck(Skill.Crafting),
                 Checks.FlatDC(dc)))
             .WithActionCost(prof == Proficiency.Legendary ? 1 : prof == Proficiency.Master ? 2 : 3);
-        repairAction.WithFullRename($"Quick Repair ({shield.ShortName})");
 
         if (MoreShieldsIsLoaded)
         {

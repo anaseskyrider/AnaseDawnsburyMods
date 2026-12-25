@@ -1,5 +1,7 @@
 ﻿using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Treasure;
+using Dawnsbury.Display.Controls.Statblocks;
+using Dawnsbury.IO;
 using Dawnsbury.Modding;
 using HarmonyLib;
 
@@ -13,6 +15,7 @@ public class ModLoader
         shieldsHarmony.PatchAll();
         
         ModData.LoadData();
+        CommonShieldRules.Load();
         ShieldModifications.LoadModifications();
         OldShields.Load();
         NewShields.LoadShields();

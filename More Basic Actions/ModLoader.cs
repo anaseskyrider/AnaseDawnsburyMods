@@ -16,5 +16,6 @@ public static class ModLoader
         Reposition.LoadReposition();
         DropProne.LoadDropProne();
         Reload.LoadReload();
+        Exploration.Load();
     }
 }

@@ -805,7 +805,7 @@ public static class HuntingTools
                 "You become trained in heavy armor, and its proficiency increases when your proficiency with medium armor does. You can designate a suit of armor as your warded mail when you Reinforce your Arsenal, gaining the following benefits.",
                 "{b}Fortified Plate{/b} While wearing this signature tool, you gain resistance to physical damage dealt by your quarry equal to 2 + the value of the armor's potency rune.",
                 "You also gain resistance equal to 1 + half your level to one of the trophy’s damage types, chosen when you Reinforce your Arsenal.",
-                $"{{b}}Armored Shelter {{icon:Action}}{{/b}} ({ModData.Tooltips.Relentless("relentless")}) {{b}}Requirements{{/b}} You are wearing your warded mail; {{b}}Effect{{/b}} You position your armor to better protect you. You gain a +2 circumstance bonus to your AC and to Reflex saves against area effects until the end of your next turn or until you move from your current space or use an attack action, whichever comes first.",
+                $"{{b}}Armored Shelter {{icon:Action}}{{/b}} ({ModData.Tooltips.Relentless("relentless")}) {{b}}Requirements{{/b}} You are wearing your warded mail; {{b}}Effect{{/b}} You position your armor to better protect you. You gain a +2 circumstance bonus to your AC as well as Reflex saves against area effects until the end of your next turn or until you move from your current space or use an attack action, whichever comes first.",
                 "You gain access to the {tooltip:armoreffect}armor specialization effects{/} of this signature tool, and the initial benefit grants resistance to all damage dealt by your quarry.")
             .WithOnSheet(values =>
             {
@@ -897,7 +897,9 @@ public static class HuntingTools
                         if (section.PossibilitySectionId != PossibilitySectionId.ItemActions
                             || qfThis.Owner.Armor.Item is not { } armor
                             || armor != iMail
-                            || qfThis.Owner.HasEffect(ModData.QEffectIds.ArmoredShelter))
+                            || (qfThis.Owner.FindQEffect(ModData.QEffectIds.ArmoredShelter)
+                                is {} shelterQf 
+                                && shelterQf.CannotExpireThisTurn))
                             return null;
                             
                         return (ActionPossibility) new CombatAction(
@@ -908,7 +910,7 @@ public static class HuntingTools
                                 """
                                 {i}You position your armor to better protect you.{/i}
 
-                                You gain a +2 circumstance bonus to your AC and to Reflex saves against area effects until the end of your next turn or until you move from your current space or use an attack action, whichever comes first.
+                                You gain a +2 circumstance bonus to your AC as well as Reflex saves against area effects until the end of your next turn or until you move from your current space or use an attack action, whichever comes first.
                                 """,
                                 Target.Self())
                             .WithActionId(ModData.ActionIds.ArmoredShelter)
@@ -918,11 +920,12 @@ public static class HuntingTools
                             {
                                 QEffect shelter = new QEffect(
                                         "Armored Shelter",
-                                        "You have a +2 circumstance bonus to your AC and to Reflex saves against area effects. Ends early if you move from your current space or use an attack action.",
+                                        "You have a +2 circumstance bonus to your AC as well as Reflex saves against area effects.\n\nEnds early if you move from your current space or use an attack action.\n",
                                         ExpirationCondition.Never,
                                         self2,
                                         ModData.Illustrations.WardedMail)
                                     {
+                                        Key = "ArmoredShelter",
                                         Tag = self2.Space.TopLeftTile,
                                         Id = ModData.QEffectIds.ArmoredShelter,
                                         BonusToDefenses = (_, action, def) =>
@@ -1017,12 +1020,14 @@ public static class HuntingTools
             spike.ProsaicName = "hunting spike (" + spike.BaseItemName.ToStringOrTechnical().ToLower() + ")";
             spike.Illustration = ModData.Illustrations.HuntingSpike;
             spike.Price = 0;
-            spike.Traits.Add(Trait.EncounterEphemeral);
-            spike.Traits.Add(Trait.HandEphemeral);
+            spike
+                .WithExtraTrait(ModData.Traits.HuntingSpike)
+                .WithExtraTrait(Trait.EncounterEphemeral)
+                .WithExtraTrait(Trait.HandEphemeral);
             if (consecration is not null)
-                spike.Traits.Add(consecration.Value);
+                spike.WithExtraTrait(consecration.Value);
             if (material is not null)
-                spike.Traits.Add(material.Value);
+                spike.WithExtraTrait(material.Value);
             spike.WeaponProperties!.ItemBonus = slayer.Level switch
             {
                 >= 16 => 3,
@@ -1180,8 +1185,9 @@ public static class HuntingTools
             {
                 string toolName = toolId.GetNameFromToolId();
                 HuntingTool? tool = HuntingToolsTag.GetTool(self, toolId);
-                Item? iTool = tool is not null 
-                    ? self.AllItems.FirstOrDefault(item => tool.IsMyTool(item))
+                Item? iTool = tool is not null
+                    // PETR: BaseArmor is not included in AllItems
+                    ? self.AllItems.Union([self.BaseArmor]).WhereNotNull().FirstOrDefault(tool.IsMyTool)
                     : null;
                 Item? trophy = iTool is not null
                     ? Trophies.GetTrophy(iTool)
@@ -1404,10 +1410,11 @@ public static class HuntingTools
                                         HuntersAim = true,
                                     })
                                 //.WithIllustration(ModData.Illustrations.BloodseekingBlade)
-                                .WithStrikeNameAndIllustrationChange(
+                                .WithStrikeNameAndIllustrationChange2(
                                     "Honed Strike",
                                     IllustrationName.TargetSheet,
-                                    thrown)
+                                    thrown,
+                                    item)
                                 .WithActionCost(2)
                                 .With(ca =>
                                 {
@@ -1543,7 +1550,8 @@ public static class HuntingTools
     {
         HuntingTool? tool = HuntingToolsTag.GetTool(slayer, toolId);
         Item? iTool = tool is not null
-            ? slayer.AllItems.FirstOrDefault(item => tool.IsMyTool(item))
+            // PETR: BaseArmor is not included in AllItems
+            ? slayer.AllItems.Union([slayer.BaseArmor]).WhereNotNull().FirstOrDefault(tool.IsMyTool)
             : null;
         Item? trophy = iTool is not null
             ? Trophies.GetTrophy(iTool)

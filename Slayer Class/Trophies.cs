@@ -47,7 +47,7 @@ public static class Trophies
                     ModData.Illustrations.TrophyCase,
                     "trophy case",
                     0, 0,
-                    ModData.ModTrait, ModData.Traits.Slayer, Trait.CannotBeHeldInHands)
+                    ModData.Traits.Slayer, Trait.CannotBeHeldInHands)
                 .WithDescription(
                     "This case of light bulk is used by slayers to hold their unused trophies.",
                     """
@@ -73,7 +73,7 @@ public static class Trophies
                     ModData.Illustrations.Trophy,
                     "trophy",
                     0, 0,
-                    ModData.ModTrait, ModData.Traits.Trophy, Trait.DoNotAddToShop, Trait.CannotBeHeldInHands)
+                    ModData.Traits.Trophy, Trait.DoNotAddToShop, Trait.CannotBeHeldInHands)
                 /*.WithDescription(
                     "The nature of your trophies varies depending on your quarry, but each has certain common characteristics, determined by the creature from which it was claimed.",
                     "You can Reinforce your Arsenal by dragging-and-dropping this trophy onto one of your hunting tools. Other slayer abilities refer to the following properties when determining the effects of being reinforced with this trophy:")*/

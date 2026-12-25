@@ -19,9 +19,11 @@ using Dawnsbury.Core.Mechanics.Damage;
 using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Rules;
 using Dawnsbury.Core.Mechanics.Targeting;
+using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
 using Dawnsbury.Core.Roller;
+using Dawnsbury.Core.StatBlocks.Monsters.L15;
 using Dawnsbury.Core.Tiles;
 using Dawnsbury.Display;
 using Dawnsbury.Display.Illustrations;
@@ -44,6 +46,7 @@ public static class GuardianClass
         foreach (Feat feat in CreateFeatures())
             ModManager.AddFeat(feat);
         ModManager.AddFeat(CreateClassFeat());
+        LoadMirrorEntity();
     }
 
     /// <summary>Creates the Guardian class feat.</summary>
@@ -410,15 +413,14 @@ public static class GuardianClass
                             Creature guardian = qfFeat.Owner;
                             Creature ally = qfTech2.Owner;
                             Creature attacker = dEvent.Source;
-                            Trait[] reactionTraits = [ModData.Traits.Guardian];
-
-                            string? reactionToUse = guardian.Actions.DetermineReactionToUse("{b}Intercept Attack{/b} {icon:Reaction}", reactionTraits);
-                            CombatAction interceptAttack = CreateInterceptAttack(guardian, attacker, dEvent, out DamageEvent iEvent, reactionToUse);
+                            
+                            CombatAction interceptAttack = CreateInterceptAttack(
+                                guardian, attacker, dEvent, out DamageEvent iEvent);
                             
                             if (!interceptAttack.CanBeginToUse(qfFeat.Owner))
                                 return null;
                             
-                            bool canStride = attacker.HasEffect(ModData.QEffectIds.TauntTarget);
+                            bool canStride = ModData.CommonRequirements.IsMyTauntedEnemy(guardian, attacker);
                             bool isCritical = dEvent.CheckResult is CheckResult.CriticalSuccess or CheckResult.CriticalFailure;
                             int allyDamage = dEvent.TotalResolvedDamage;
                             guardian.WeaknessAndResistance.Reset();
@@ -447,17 +449,10 @@ public static class GuardianClass
                             describeDamage += ModData.Tooltips.InterceptAttackEstimation;
                             guardian.WeaknessAndResistance.Reset();
 
-                            ReactionOption react = ReactionOption.CreateFromCombatActionCustom(
-                                    interceptAttack,
-                                    $"{(canStride ? "Step " + "or Stride".WithColor("Green") : "Step")} towards {ally.ToColoredName()} and take {describeDamage} damage.",
-                                    async () =>
-                                    {
-                                        await guardian.Battle.GameLoop.FullCast(
-                                            interceptAttack, ChosenTargets.CreateSingleTarget(ally));
-                                    }
-                                )
-                                .WithTraits(reactionTraits)
-                                .WithIsReaction();
+                            ReactionOption react = ReactionOption.WrapFullcastWithChosenTargets(
+                                interceptAttack,
+                                ChosenTargets.CreateSingleTarget(ally),
+                                $"Step {(canStride ? "{Green}or Stride{/Green} " : null)}towards {ally.ToColoredName()} and take {describeDamage} damage.");
 
                             return react;
                         };
@@ -749,6 +744,120 @@ public static class GuardianClass
             });
     }
 
+    public static void LoadMirrorEntity()
+    {
+        MirrorEntity.RegisterClassTemplate(
+            ModData.Traits.Guardian,
+            MirrorEntity.MirrorEntityBaseStatblock.Fighter,
+            cr =>
+            {
+                // The basic concept is this:
+                // - It should feel both unique and iconic to fight.
+                // - It should not have as much offense, since it's more durable.
+                // - It can also have some of its offense put into control.
+                
+                // Unique and iconic: shield build.
+                // Unique: control runes.
+                // (This also helps to reduce their damage.)
+                cr.WithFeat(FeatName.ShieldBlock);
+                cr.HeldItems.Clear();
+                cr.AddHeldItem(Items.CreateNew(ItemName.Longsword)
+                    .WithModificationRune(ItemName.WeaponPotencyRunestone2)
+                    .WithModificationRune(ItemName.GreaterStrikingRunestone)
+                    .WithModificationRune(ItemName.NightmareRunestone)
+                    .WithModificationRune(ItemName.RootingRunestoneGreater));
+                cr.AddHeldItem(Items.CreateNew(ItemName.SturdyShield15)
+                    .WithModificationRune(ItemName.WeaponPotencyRunestone2)
+                    .WithModificationRune(ItemName.GreaterStrikingRunestone)
+                    .WithModificationRune(ItemName.NightmareRunestone)
+                    .WithModificationRune(ItemName.RootingRunestoneGreater));
+                
+                // Balance:
+                // - Bonus STR (this is an offensive martial)
+                // - Lower DEX (heavy guardians are clunky)
+                // - Lower INT
+                cr.Abilities.Strength++;
+                cr.Abilities.Dexterity--;
+                cr.Abilities.Intelligence--;
+                
+                // Iconic: wears heavy armor.
+                cr.WithExtraTrait(Trait.MetalArmor);
+                
+                // Iconic: physical resistance.
+                // - This takes the place of bonus HP (Fighter), healing (Champion, Lay on Hands), or other durability (Barbarian, Rage).
+                cr.AddQEffect(QEffect.DamageResistancePhysical(5));
+                
+                // Balance: +2 AC.
+                // - Champion gets this, so Guardian does too.
+                cr.AddQEffect(new QEffect()
+                {
+                    BonusToDefenses = (_, _, def) =>
+                        def is Defense.AC ? new Bonus(2, BonusType.Untyped, "Guardian") : null,
+                });
+                
+                // Iconic: Intercept Attack.
+                cr.WithFeat(ModData.FeatNames.InterceptAttack);
+                
+                // Iconic: Taunt.
+                // To incentivize Taunting, and to simplify feat-lines like
+                // Taunting Strike or Group Taunt, this is a free action after any Strike or Raise a Shield.
+                cr.AddQEffect(new QEffect()
+                {
+                    // Up to 3 targets
+                    Id = ModData.QEffectIds.GroupTaunt,
+                    AddToOffenseBlock = qfThis =>
+                        $"{{b}}Effortless Taunts.{{/b}} ({qfThis.Owner.Battle.AllCreatures.Count(enemy => ModData.CommonRequirements.IsMyTauntedEnemy(qfThis.Owner, enemy))}/3) you Raise a Shield or make a Strike, you Taunt {{icon:FreeAction}} a creature until the start of your next turn; a taunted enemy who takes a hostile action against one of your allies that doesn't include you suffers a -1 circumstance penalty to the action's attacks and DCs, and becomes {{r:flat-footed}}off-guard{{/r}} for 1 round.",
+                    AfterYouTakeAction = async (qfThis, action) =>
+                    {
+                        // Only 3 taunted enemies
+                        if (qfThis.Owner.Battle.AllCreatures
+                                .Count(enemy =>
+                                    enemy.FindQEffect(ModData.QEffectIds.TauntTarget) is { } taunt
+                                    && taunt.Source == qfThis.Owner)
+                            > 2)
+                            return;
+
+                        // Strikes and Raise a Shield only.
+                        if (!action.HasTrait(Trait.Strike) && action.ActionId is not ActionId.RaiseShield)
+                            return;
+                        
+                        // Visual taunts, as fidelity to Taunting Strike and Shielding Taunt.
+                        // This also makes them not ignore concealment mechanics.
+                        CombatAction taunt = CreateTaunt(
+                                qfThis.Owner, true, Trait.Visual)
+                            .WithActionCost(0)
+                            .WithNewTarget(Target.Ranged(6)
+                                .WithAdditionalConditionOnTargetCreature((a, d) =>
+                                    ModData.CommonRequirements.IsMyTauntedEnemy(a, d)
+                                        ? Usability.NotUsableOnThisCreature("already taunted")
+                                        : Usability.Usable));
+                        
+                        Creature? target = null;
+                        // Use a chosen target (Strike) if there is one, and it's not already taunted.
+                        if (action.HasTrait(Trait.Strike)
+                            && action.ChosenTargets.ChosenCreature is not null
+                            && !ModData.CommonRequirements.IsMyTauntedEnemy(qfThis.Owner, action.ChosenTargets.ChosenCreature))
+                            target = action.ChosenTargets.ChosenCreature;
+
+                        if (target is null)
+                            await qfThis.Owner.Battle.GameLoop.FullCast(taunt);
+                        else
+                            await qfThis.Owner.Battle.GameLoop.FullCast(
+                            taunt, ChosenTargets.CreateSingleTarget(target));
+                    }
+                });
+                
+                // Needs feat-power (4-5).
+                // 1. Taunting Strike. (rolled into Effortless Taunts)
+                // 2. Shielding Taunt. (rolled into Effortless Taunts)
+                // 3. Group Taunt. (rolled into Effortless Taunts)
+                // 4. Shield Wallop
+                cr.WithFeat(ModData.FeatNames.ShieldWallop);
+                // 5. Devastating Shield Wallop
+                cr.WithFeat(ModData.FeatNames.DevastatingShieldWallop);
+            });
+    }
+
     /// <summary>
     /// Creates the Taunt <see cref="CombatAction"/>.
     /// </summary>
@@ -760,7 +869,7 @@ public static class GuardianClass
     {
         if (extraTraits.Contains(Trait.Auditory) && !extraTraits.Contains(Trait.UnaffectedByConcealment))
             extraTraits = extraTraits.Append(Trait.UnaffectedByConcealment).ToArray();
-        bool hasGroupTaunt = owner.HasFeat(ModData.FeatNames.GroupTaunt);
+        bool hasGroupTaunt = owner.HasEffect(ModData.QEffectIds.GroupTaunt);
         int tauntLimit = hasGroupTaunt ? 3 : 1;
         int distance = (owner.HasFeat(ModData.FeatNames.LongDistanceTaunt) ? 120 : 30) / 5;
         Illustration tauntIcon = !oneCreatureOnly && hasGroupTaunt
@@ -778,16 +887,13 @@ public static class GuardianClass
                 [Trait.Basic, ModData.ModTrait, ModData.Traits.Guardian, Trait.Concentrate, Trait.DoNotShowOverheadOfActionName, ..extraTraits],
                 $$"""
                   {i}With an attention-grabbing gesture, noise, cutting remark, or threatening shout, you attempt to draw an enemy to you instead of your allies. Even mindless creatures are drawn to your taunts.{/i}
-                  
-                  {b}Range{b} {{distance*5}} feet
-                  
+
+                  {b}Range{b} {{distance * 5}} feet
+
                   The target becomes your taunted enemy. If they take a hostile action that includes at least one of your allies but doesn't include you, they take a –1 circumstance penalty to their attack rolls and DCs for that action, and they also become off-guard until the start of their next turn.
-                  
-                  Your enemy remains taunted until the start of your next turn, and you can have only one Taunt in effect at a time. Taunting a new enemy ends this effect on any current target.
-                  """
-                    + (extraTraits.Length == 0
-                    ? "\n\nTaunt gains the auditory trait, visual trait, or both, depending on how you draw the target's attention."
-                    : null),
+
+                  Your enemy remains taunted until the start of your next turn, and you can have only one Taunt in effect at a time. Taunting a new enemy ends this effect on any current target.{{(extraTraits.Length == 0 ? "\n\nTaunt gains the auditory trait, visual trait, or both, depending on how you draw the target's attention." : null)}}
+                  """,
                 tauntTargeting)
             .WithActionCost(1)
             .WithActionId(ModData.ActionIds.Taunt)
@@ -821,9 +927,7 @@ public static class GuardianClass
                 List<Creature> newTaunts = targets.ChosenCreatures;
                 List<Creature> oldTaunts = caster.Battle.AllCreatures
                     .Except(newTaunts)
-                    .Where(cr =>
-                        cr.FindQEffect(ModData.QEffectIds.TauntTarget) is { } taunt
-                        && taunt.Source == caster)
+                    .Where(cr => ModData.CommonRequirements.IsMyTauntedEnemy(caster, cr))
                     .ToList();
                 int tauntCount = oldTaunts.Count + newTaunts.Count;
                 int overLimit = Math.Max(0, tauntCount - tauntLimit);
@@ -857,6 +961,7 @@ public static class GuardianClass
                     tauntee.RemoveAllQEffects(qf =>
                         qf.Id == ModData.QEffectIds.TauntTarget
                         && qf.Source == taunter);
+                    tauntee.Battle.Log($"{tauntee.Name} is no longer taunted by {taunter.Name}.");
                     return tauntee;
                 }
             });
@@ -906,6 +1011,8 @@ public static class GuardianClass
                 offguard.ExpiresAt = ExpirationCondition.ExpiresAtStartOfYourTurn;
                 offguard.Source = taunter;
                 offguard.Key = ModData.CommonQfKeys.OFF_GUARD_DUE_TO_TAUNT+taunter;
+                offguard.WhenYouAcquireThis += qfGuard =>
+                    qfGuard.Owner.Battle.Log($"{{b}}Taunt:{{/b}} Inflict {{r:flat-footed}}off-guard{{/r}} on {qfGuard.Owner.Name} until the start of their next turn.");
                 qfThis.Owner.AddQEffect(offguard);
                 
                 // PETR: Temporary fix until all CombatActions which have a SavingThrow will let you apply DC penalties.
@@ -918,6 +1025,10 @@ public static class GuardianClass
                             "Untyped (Taunt, temporary solution)",
                             true));
                 }
+            },
+            WhenYouAcquireThis = qfThis =>
+            {
+                qfThis.Owner.Battle.Log($"{qfThis.Owner.Name} becomes {qfThis.Source?.Name ?? "???"}'s taunted enemy.");
             }
         };
 
@@ -955,7 +1066,7 @@ public static class GuardianClass
     public static Feat CreateInterceptAttackToggle(FeatName featName, string interceptForWhat, string tacticsText,
         Func<CombatAction, DamageEvent, string?> preventAction, Illustration toggleIcon)
     {
-        string description = "Don't ask to Intercept " + interceptForWhat.ToLower() + "\n\n" + "{b}Tactics{/b} " + tacticsText;
+        string description = $"Don't ask to Intercept {interceptForWhat.ToLower()}\n\n{{b}}Tactics{{/b}} {tacticsText}";
         Feat toggleFeat = new Feat(
                 featName,
                 null,
@@ -985,8 +1096,7 @@ public static class GuardianClass
     /// <param name="attacker">The creature dealing damage from a damage event.</param>
     /// <param name="dEvent">The damage event being reacted to.</param>
     /// <param name="interceptEvent">The second damage event of the Intercepted Attack on the guardian.</param>
-    /// <param name="reactionToRestore">The reaction keyword of an extra reaction to restore should the reaction need to abort and refund resources. To be used with <see cref="LibraryOfAnase.RefundReaction(Actions, string)"/>.</param>
-    public static CombatAction CreateInterceptAttack(Creature guardian_1, Creature attacker, DamageEvent dEvent, out DamageEvent interceptEvent, string? reactionToRestore = null)
+    public static CombatAction CreateInterceptAttack(Creature guardian_1, Creature attacker, DamageEvent dEvent, out DamageEvent interceptEvent)
     {
         const int interceptRange = 3;
         bool canStride = attacker.HasEffect(ModData.QEffectIds.TauntTarget);
@@ -1013,6 +1123,7 @@ public static class GuardianClass
             damages.ToArray())
         {
             IsSplashDamage = dEvent.IsSplashDamage,
+            ContainsPrecisionDamage = dEvent.ContainsPrecisionDamage,
             //DoubleDamage = dEvent.DoubleDamage, // Doubles twice
             //HalveDamage = dEvent.HalveDamage, // Halves twice
             //Bonuses = @event.Bonuses, // Recalculates
@@ -1024,11 +1135,11 @@ public static class GuardianClass
                 guardian_1, 
                 ModData.Illustrations.InterceptAttack, 
                 "Intercept Attack", 
-                [Trait.Basic, ModData.ModTrait, ModData.Traits.Guardian, Trait.UnaffectedByConcealment, Trait.DoNotShowInCombatLog, Trait.DoNotShowOverheadOfActionName], 
-                """
+                [ModData.ModTrait, ModData.Traits.Guardian, Trait.UnaffectedByConcealment, Trait.DoNotShowInCombatLog, Trait.DoNotShowOverheadOfActionName], 
+                $$"""
                 {i}You fling yourself in the way of oncoming harm to protect an ally.{/i}
                 
-                {b}Trigger{/b} An ally within 10 feet of you takes physical damage.
+                {b}Trigger{/b} An ally within 10 feet of you takes physical{{(guardian_1.HasFeat(ModData.FeatNames.EnergyInterceptor) ? " {Blue}or energy (but not vitality or void){/Blue}" : null)}} damage.
 
                 You can Step, but you must end your movement adjacent to the triggering ally. You take the damage instead of the triggering ally. Apply your own immunities, weaknesses, and resistances to the damage, not the ally's.
 
@@ -1037,6 +1148,8 @@ public static class GuardianClass
                 Target.RangedFriend(interceptRange - (canStride ? 0 : 1))
                     .WithAdditionalConditionOnTargetCreature((a,d) =>
                     {
+                        if (dEvent.CombatAction?.ActionId == ActionId.BattleMedicine)
+                            return Usability.NotUsable("Battle Medicine does not trigger Intercept Attack");
                         if (attacker == guardian_1.Battle.Pseudocreature)
                             return Usability.NotUsable("Pseudocreature");
                         if (d != dEvent.TargetCreature)
@@ -1049,12 +1162,22 @@ public static class GuardianClass
                             return Usability.NotUsableOnThisCreature("Nowhere to move");
                         return Usability.Usable;
                     }))
-            .WithActionCost(0)
+            .WithActionCost(-2)
             .WithActionId(ModData.ActionIds.InterceptAttack)
             .WithTag(dEvent) // Store the damage event
             .WithEffectOnEachTarget(async (action, guardian_2, ally, _) =>
             {
-                bool canLegallyMove = CombatAction.CreateSimple(guardian_2, "Stride", Trait.Move).WithActionId(ActionId.Stride).WithActionCost(0).CanBeginToUse(guardian_2) || CombatAction.CreateSimple(guardian_2, "Step", Trait.Move, Trait.DoesNotTriggerAnyReactions, Trait.DoesNotProvoke).WithActionId(ActionId.Step).WithActionCost(0).CanBeginToUse(guardian_2);
+                // Move enemy back because it's kind of annoying to react to otherwise.
+                if (dEvent.Source.Space.OccupiesSpace)
+                    await dEvent.Source.FictitiousSingleTileMoveBack();
+                
+                bool canLegallyMove =
+                    guardian_2.WouldBeAbleToStride()
+                    || CombatAction.CreateSimple(
+                            guardian_2, "Step", Trait.Move, Trait.DoesNotTriggerAnyReactions, Trait.DoesNotProvoke)
+                        .WithActionId(ActionId.Step)
+                        .WithActionCost(0)
+                        .CanBeginToUse(guardian_2);
                 string? refundReason = null;
                 
                 // If able to move,
@@ -1080,8 +1203,7 @@ public static class GuardianClass
                         ModData.Illustrations.InterceptAttack,
                         question,
                         "Move here",
-                        true,
-                        true,
+                        true, true,
                         guardian_2,
                         ("Don\'t step" + (canStride ? " or stride" : null)).WithColor(warningColor));
 
@@ -1111,8 +1233,12 @@ public static class GuardianClass
                     action.Name +" {icon:Reaction}",
                     action.Description,
                     action.Traits);
+
+                await guardian_2.FictitiousSingleTileMove(ally);
                 
                 await CommonSpellEffects.DealDirectDamage(interceptedDamage);
+                
+                await guardian_2.FictitiousSingleTileMoveBack();
                 
                 dEvent.ReduceBy(dEvent.KindedDamages.Sum(kd => kd.ResolvedDamage), "Intercept attack");
                 
@@ -1121,9 +1247,12 @@ public static class GuardianClass
                 void RefundReaction(string reason)
                 {
                     string log = "reaction";
-                    if (reactionToRestore is not null
+                    if (guardian_2.Actions.DetermineReactionToUse(
+                                "{b}Intercept Attack{/b} {icon:Reaction}",
+                                [ModData.Traits.Guardian])
+                            is {} reactionToRestore
                         && guardian_2.Actions.RefundReaction(reactionToRestore))
-                        log = "bonus " + log;
+                        log = $"{reactionToRestore} {log}";
                     else
                         guardian_2.Actions.RefundReaction();
                     guardian_2.Battle.Log(log.Capitalize() + " refunded: " + reason + ".");

@@ -66,7 +66,7 @@ public class HuntingTool
     /// <summary>
     /// Constructs a new hunting tool. This isn't stored anywhere unless you turn it into a feat with one of the other methods.
     /// </summary>
-    /// <param name="name">The name of the tool, such as "Bloodseeking Blade".</param>
+    /// <param name="name">The title-case name of the tool, such as "Bloodseeking Blade".</param>
     /// <param name="id">The tool's unique enumerated ID.</param>
     /// <param name="kind">Whether this is a signature tool or a secondary tool.</param>
     /// <param name="icon">The Illustration that represents this tool, seen in feats and tool selections and in some abilities that use the tool.</param>

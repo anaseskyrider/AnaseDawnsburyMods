@@ -32,9 +32,10 @@ public static class ModData
         public static ActionId AidReaction;
         public static ActionId Ready;
         public static ActionId HelpUp;
-        public static ActionId QuickRepair;
+        public static ActionId Repair;
         public static ActionId LongJump;
         public static ActionId Reposition;
+        public static ActionId Refocus;
         
         public static void Initialize()
         {
@@ -42,9 +43,10 @@ public static class ModData
             AidReaction = ModManager.SafelyRegisterEnumMember<ActionId>("AidReaction");
             Ready = ModManager.SafelyRegisterEnumMember<ActionId>("Ready");
             HelpUp = ModManager.SafelyRegisterEnumMember<ActionId>("HelpUp");
-            QuickRepair = ModManager.SafelyRegisterEnumMember<ActionId>("QuickRepair");
+            Repair = ModManager.SafelyRegisterEnumMember<ActionId>("Repair");
             LongJump = ModManager.SafelyRegisterEnumMember<ActionId>("LongJump");
             Reposition = ModManager.SafelyRegisterEnumMember<ActionId>("Reposition");
+            Refocus = ModManager.SafelyRegisterEnumMember<ActionId>("Refocus");
         }
     }
     
@@ -126,15 +128,15 @@ public static class ModData
 
     public static class Illustrations
     {
-        public const string ModFolder = "MoreBasicActionsAssets/";
+        public const string MOD_FOLDER = "MoreBasicActionsAssets/";
         
-        public static readonly Illustration DdSun = new ModdedIllustration(ModFolder + "PatreonSunTransparent.png");
-        public static readonly Illustration Aid = new ModdedIllustration(ModFolder + "protection.png");
-        public static readonly Illustration Ready = new ModdedIllustration(ModFolder + "chronometer.png");
-        public static readonly Illustration HelpUp = new ModdedIllustration(ModFolder + "helping-hand.png");
-        public static readonly Illustration QuickRepair = IllustrationName.Adamantine;
-        public static readonly Illustration LongJump = new ModdedIllustration(ModFolder + "jumping.png");
-        public static readonly Illustration Reposition = new ModdedIllustration(ModFolder + "person (cropped).png");
+        public static readonly Illustration DdSun = new ModdedIllustration(MOD_FOLDER + "PatreonSunTransparent.png");
+        public static readonly Illustration Aid = new ModdedIllustration(MOD_FOLDER + "protection.png");
+        public static readonly Illustration Ready = new ModdedIllustration(MOD_FOLDER + "chronometer.png");
+        public static readonly Illustration HelpUp = new ModdedIllustration(MOD_FOLDER + "helping-hand.png");
+        public static readonly Illustration Repair = new ModdedIllustration(MOD_FOLDER + "repair-tools.png");
+        public static readonly Illustration LongJump = new ModdedIllustration(MOD_FOLDER + "jumping.png");
+        public static readonly Illustration Reposition = new ModdedIllustration(MOD_FOLDER + "person (cropped).png");
     }
     
     public static class PossibilitySectionIds
@@ -143,24 +145,28 @@ public static class ModData
         public static PossibilitySectionId AidAttacks;
         public static PossibilitySectionId ReadyTriggers;
         public static PossibilitySectionId ReadyResponses;
+        public static PossibilitySectionId ExplorationActivities;
         
         public static void Initialize()
         {
-            AidSkills = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("AidSkills");
-            AidAttacks = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("AidAttacks");
-            ReadyTriggers = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("ReadyTriggers");
-            ReadyResponses = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("ReadyResponses");
+            AidSkills = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("Aid Skills");
+            AidAttacks = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("Aid Attacks");
+            ReadyTriggers = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("Ready Triggers");
+            ReadyResponses = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("Ready Responses");
+            ExplorationActivities = ModManager.SafelyRegisterEnumMember<PossibilitySectionId>("Exploration Activities");
         }
     }
     
     public static class QEffectIds
     {
         public static QEffectId PreparedToAid;
+        public static QEffectId AidPenalty;
         public static QEffectId Readied;
         
         public static void Initialize()
         {
             PreparedToAid = ModManager.SafelyRegisterEnumMember<QEffectId>("Prepared to Aid");
+            AidPenalty = ModManager.SafelyRegisterEnumMember<QEffectId>("Aid Penalty");
             Readied = ModManager.SafelyRegisterEnumMember<QEffectId>("Readied");
         }
     }
@@ -169,18 +175,35 @@ public static class ModData
     {
         public static SubmenuId PrepareToAid;
         public static SubmenuId Ready;
+        public static SubmenuId ExplorationActivities;
         
         public static void Initialize()
         {
-            PrepareToAid = ModManager.SafelyRegisterEnumMember<SubmenuId>("PrepareToAid");
+            PrepareToAid = ModManager.SafelyRegisterEnumMember<SubmenuId>("Prepare to Aid");
             Ready = ModManager.SafelyRegisterEnumMember<SubmenuId>("Ready");
+            ExplorationActivities = ModManager.SafelyRegisterEnumMember<SubmenuId>("Exploration Activities");
         }
     }
     
     public static class Traits
     {
-        public static readonly Trait Brace = ModManager.RegisterTrait("Brace", new TraitProperties("Brace", true, "When you Ready to Strike an opponent that moves within your reach, until the start of your next turn Strikes made as part of a reaction with the brace weapon deal an additional 2 precision damage for each weapon damage die it has."));
-        /// This attack is a reactive attack, but it has and contributes to MAP. (Used to differentiate regular Strikes from a Brace weapon with reaction Strikes). 
-        public static readonly Trait ReactiveAttackWithMAP = ModManager.RegisterTrait("ReactiveAttackWithMap");
+        public static readonly Trait AidReaction = ModManager.RegisterTrait(
+            "AidReaction",
+            new TraitProperties("Aid Reaction", false));
+        
+        public static readonly Trait Brace = ModManager.RegisterTrait(
+            "Brace",
+            new TraitProperties("Brace", true, "When you Ready to Strike an opponent that moves within your reach, until the start of your next turn Strikes made as part of a reaction with the brace weapon deal an additional 2 precision damage for each weapon damage die it has."));
+        
+        /// <summary>
+        /// From SilchasRuin's Exploration Activities mod.
+        /// </summary>
+        public static readonly Trait ExplorationActivity = ModManager.RegisterTrait(
+            "ExplorationActivity",
+            new TraitProperties("Exploration", true));
+
+        public static readonly Trait TreatWounds = ModManager.RegisterTrait(
+            "TreatWounds",
+            new TraitProperties("Treat Wounds", false));
     }
 }

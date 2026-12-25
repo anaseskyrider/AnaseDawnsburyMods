@@ -1,13 +1,16 @@
 using Dawnsbury.Auxiliary;
 using Dawnsbury.Core.CharacterBuilder.AbilityScores;
 using Dawnsbury.Core.CharacterBuilder.Feats;
+using Dawnsbury.Core.CharacterBuilder.FeatsDb.Common;
 using Dawnsbury.Core.CharacterBuilder.Selections.Options;
 using Dawnsbury.Core.CharacterBuilder.Spellcasting;
 using Dawnsbury.Core.CombatActions;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
 using Dawnsbury.Core.Mechanics.Enumerations;
+using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.StatBlocks;
+using Dawnsbury.Core.StatBlocks.Monsters.L15;
 using Dawnsbury.Modding;
 using Dawnsbury.Mods.LoresAndWeaknesses;
 
@@ -18,9 +21,10 @@ public static class Kholo
     public static readonly List<Trait> KholoWeapons = [
         ModData.Traits.Kholo,
         ModData.Traits.FlailItself,
+        Trait.WarFlail,
     ];
     
-    public static Lore KholoLore { set; get; }
+    public static Lore? KholoLore { set; get; }
     
     public static void LoadAncestry()
     {
@@ -29,8 +33,6 @@ public static class Kholo
                 KholoWeapons.Add(khopesh);
             if (ModManager.TryParse("Mambele", out Trait mambele))
                 KholoWeapons.Add(mambele);
-            if (ModManager.TryParse("WarFlail", out Trait warFlail))
-                KholoWeapons.Add(warFlail);
         };
 
         KholoLore = Lores.RegisterNewLore(
@@ -63,6 +65,8 @@ public static class Kholo
                 values.GrantFeat(ModData.FeatNames.Bite);
             });
         ModManager.AddFeat(kholoAncestry);
+        
+        LoadMirrorEntity();
     }
 
     public static void LoadFeatures()
@@ -115,13 +119,13 @@ public static class Kholo
     public static IEnumerable<Feat> CreateHeritages()
     {
         // Ant Kholo
-        yield return new Feat(
+        yield return new HeritageSelectionFeat(
                 ModData.FeatNames.KholoAnt,
                 "You're a sharp-featured, big-eared kholo about 3 feet tall. Many are skeptical that you are in fact a kholo.",
                 "You are trained in Deception.\n\n"
                     + ModData.Illustrations.DawnsburySun.IllustrationAsIconString
                     + " {b}Modding{/b} If the {i}Exploration Activities{/i} mod is installed, you also gain its Deceptive Approach skill feat without needing to meet its prerequisites.",
-                [ModData.ModTrait], null)
+                [ModData.ModTrait])
             .WithOnSheet(values =>
             {
                 values.TrainInThisOrSubstitute(Skill.Deception);
@@ -129,11 +133,11 @@ public static class Kholo
                     values.GrantFeat(approach);
             });
         // Cave Kholo
-        yield return new Feat(
+        yield return new HeritageSelectionFeat(
                 ModData.FeatNames.KholoCave,
                 "Storytellers spin ancient tales claiming that kholo lived in caves and underground before most of your kind ventured into the light. You're a throwback to these ancients, with a broad chest and markings that resemble short black slashes instead of spots. Your eyes are developed to see perfectly in the dark, a valuable advantage to your clan.",
                 "Increase the circumstance bonus from your enhanced senses feature to a +2 instead of a +1. You also gain this bonus to saves against effects with the Light trait.",
-                [ModData.ModTrait], null)
+                [ModData.ModTrait])
             .WithPermanentQEffect(
                 "You have a +2 circumstance bonus to saves against light effects.",
                 qfFeat =>
@@ -144,19 +148,19 @@ public static class Kholo
                             : null;
                 });
         // Dog Kholo
-        yield return new Feat(
+        yield return new HeritageSelectionFeat(
                 ModData.FeatNames.KholoDog,
                 "You're a nimble-bodied kholo with a prehistoric, almost dog-like build, who moves like a quadruped but fights like a biped.",
                 "While you have both hands free, your Speed increases to 30 feet as you run on all fours.",
-                [ModData.ModTrait], null)
+                [ModData.ModTrait])
             .WithOnCreature(self =>
                 ++self.BaseSpeed);
         // Great Kholo
-        yield return new Feat(
+        yield return new HeritageSelectionFeat(
                 ModData.FeatNames.KholoGreat,
                 "You're an imposing, powerful kholo, with tawny fur and brown spots on your hide.",
                 "You gain 10 Hit Points from your ancestry instead of 8 and gain a +1 circumstance bonus to Athletics checks to Reposition, Shove, or Trip.",
-                [ModData.ModTrait], null)
+                [ModData.ModTrait])
             .WithOnCreature(cr =>
                 cr.MaxHP += 2)
             .WithPermanentQEffect(
@@ -179,13 +183,13 @@ public static class Kholo
                     };
                 });
         // Sweetbreath Kholo
-        yield return new Feat(
+        yield return new HeritageSelectionFeat(
                 ModData.FeatNames.KholoSweetbreath,
                 "You're a striped, pale-furred kholo with oddly pleasant breath, which you can use to entrance your prey.",
                 "You are trained in Diplomacy.\n\n"
                 + ModData.Illustrations.DawnsburySun.IllustrationAsIconString
                 + " {b}Modding{/b} If the {i}Exploration Activities{/i} mod is installed, you also gain its Glad-Hand skill feat without needing to meet its prerequisites.",
-                [ModData.ModTrait], null)
+                [ModData.ModTrait])
             .WithOnSheet(values =>
             {
                 values.TrainInThisOrSubstitute(Skill.Diplomacy);
@@ -193,21 +197,21 @@ public static class Kholo
                     values.GrantFeat(approach);
             });
         // Winter Kholo
-        yield return new Feat(
+        yield return new HeritageSelectionFeat(
                 ModData.FeatNames.KholoWinter,
                 "You're a hardy kholo covered in thick, tufted fur that makes you able to survive in the harsh winters of the colder territories.",
                 "You gain cold resistance equal to half your level (minimum 1).",
-                [ModData.ModTrait], null)
+                [ModData.ModTrait])
             .WithOnCreature(self =>
             {
                 self.AddQEffect(QEffect.DamageResistance(DamageKind.Cold, Math.Max(1, self.Level / 2)));
             });
         // Witch Kholo
-        yield return new Feat(
+        yield return new HeritageSelectionFeat(
                 ModData.FeatNames.KholoWitch,
                 "You're a shaggy, dark-furred kholo capable of making some truly uncanny sounds.",
                 "Choose any one occult cantrip. You can cast it at-will as an innate spell. In addition, you gain a +1 circumstance bonus to checks to Create a Diversion, as your voice lends to your distractions.",
-                [ModData.ModTrait], null)
+                [ModData.ModTrait])
             .WithOnSheet(values =>
             {
                 values.SetProficiency(Trait.Spell, Proficiency.Trained);
@@ -232,5 +236,56 @@ public static class Kholo
                             ? new Bonus(1, BonusType.Circumstance, "Witch kholo")
                             : null;
                 });
+    }
+
+    public static void LoadMirrorEntity()
+    {
+        MirrorEntity.RegisterAncestryTemplate(
+            ModData.Traits.Kholo,
+            cr =>
+            {
+                cr.AddQEffect(MirrorEntity.AncestryDefenseBonus(Defense.Fortitude, 2));
+                cr.AddQEffect(MirrorEntity.AncestryDefenseBonus(Defense.Will, -1));
+                cr.WithFeat(ModData.FeatNames.SensitiveNose);
+                
+                // Martial options
+                cr.AddQEffect(new QEffect()
+                {
+                    // Delayed so that handwraps will apply, if any
+                    StartOfCombat = async qfThis =>
+                    {
+                        /*bool isMartial = 
+                            qfThis.Owner.WieldsItem(Trait.Martial)
+                            || qfThis.Owner.WieldsItem(Trait.Advanced)
+                            || qfThis.Owner.Abilities.Strength > 5 || qfThis.Owner.Abilities.Dexterity > 5;*/
+                        qfThis.Owner.WithAdditionalUnarmedStrike(NaturalWeapons.Create(
+                                NaturalWeaponKind.Jaws,
+                                $"{cr.CarriedItems.FirstOrDefault(item =>
+                                    item.ItemName is ItemName.HandwrapsOfMightyBlows && item.IsWorn)?.WeaponProperties?.DamageDieCount ?? 1}d8",
+                                DamageKind.Piercing,
+                                // Built-in Crunch feat
+                                Trait.Razing, Trait.VersatileB)
+                            /*.WithAdditionalWeaponProperties(wp =>
+                                wp.FixedDamageBonus = isMartial ? 12 : 4)*/);
+                    },
+                });
+                cr.AddQEffect(new QEffect(
+                    "Left-hand Blood",
+                    "Your Strikes deal 1d4 persistent poison damage.")
+                {
+                    AfterYouDealDamageAgainstPrimaryTargetQ = async (qfThis, action, attacker, target, result, dEvent) =>
+                    {
+                        if (!action.HasTrait(Trait.Strike)
+                            || result < CheckResult.Success)
+                            return;
+                        await CommonSpellEffects.DealAttackRollPersistentDamage(
+                            target, result, "1d4", DamageKind.Poison);
+                    }
+                });
+                
+                // Caster options
+                cr.WithFeat(ModData.FeatNames.DistantCackle); // 1x innate 1st-rank Fear
+                cr.WithFeat(ModData.FeatNames.BreathLikeHoney); // 1x innate 3rd-rank Soothe
+            });
     }
 }

@@ -1202,22 +1202,25 @@ public static class GuardianFeats
                         AdditionalWeaponDamageDice = lvl >= 18 ? 3 : lvl >= 10 ? 2 : 1,
                     };
                     CombatAction proudNail = qfFeat.Owner.CreateStrike(item, -1, newMods)
-                        .WithName("Proud Nail")
+                        .WithStrikeNameAndIllustrationChange(
+                            $"Proud Nail ({item.Name})",
+                            IllustrationName.StarHit,
+                            false)
                         .WithDescription(StrikeRules.CreateBasicStrikeDescription4(
                             newMods,
                             prologueText: "{b}Requirements{/b} Your taunted enemy is off-guard because it didn't target you or include you in an area effect.\n"))
-                        //.WithExtraTrait(Trait.Basic)
                         .WithExtraTrait(Trait.Flourish)
-                        .WithExtraTrait(ModData.Traits.Guardian);
-                    proudNail.Traits = new Traits([ModData.ModTrait, ..proudNail.Traits.ToList()],
-                        proudNail);
-                    proudNail.Illustration = new SideBySideIllustration(
-                        proudNail.Illustration, IllustrationName.StarHit);
-                    ((CreatureTarget)proudNail.Target) // Strikes always make CreatureTargets
-                        .WithAdditionalConditionOnTargetCreature(
-                            ModData.CommonRequirements.OffGuardDueToMyTaunt())
-                        .WithAdditionalConditionOnTargetCreature(
-                            ModData.CommonRequirements.IsMyTauntedEnemy());
+                        .WithExtraTrait(ModData.Traits.Guardian)
+                        .WithExtraTrait(0, ModData.ModTrait)
+                        .WithAdjustTarget<CreatureTarget>(crTar => crTar
+                            .WithAdditionalConditionOnTargetCreature(
+                                ModData.CommonRequirements.OffGuardDueToMyTaunt())
+                            .WithAdditionalConditionOnTargetCreature(
+                                ModData.CommonRequirements.MustBeMyTauntedEnemy()))
+                        /*.WithGoodnessAgainstEnemy((tar, a, d) =>
+                        {
+                            
+                        })*/;
                     
                     return proudNail;
                 };
@@ -1872,7 +1875,7 @@ public static class GuardianFeats
                         .WithAdditionalConditionOnTargetCreature(
                             ModData.CommonRequirements.OffGuardDueToMyTaunt())
                         .WithAdditionalConditionOnTargetCreature(
-                            ModData.CommonRequirements.IsMyTauntedEnemy());
+                            ModData.CommonRequirements.MustBeMyTauntedEnemy());
                     
                     return ringTheirBell;
                 };
@@ -1951,10 +1954,11 @@ public static class GuardianFeats
         
         // Group Taunt
         yield return new TrueFeat(
-            ModData.FeatNames.GroupTaunt, 8,
-            "Your taunts draw the attention of multiple enemies at once.",
-            $"When you use {ModData.FeatNames.Taunt.ToLink("Taunt")}, you can choose up to three targets within range, and you can have up to three taunted enemies at a time. Each time you Taunt, you can choose which enemies remain taunted and which the effect ends for. You must remain at or below this limit.",
-            [ModData.Traits.Guardian]);
+                ModData.FeatNames.GroupTaunt, 8,
+                "Your taunts draw the attention of multiple enemies at once.",
+                $"When you use {ModData.FeatNames.Taunt.ToLink("Taunt")}, you can choose up to three targets within range, and you can have up to three taunted enemies at a time. Each time you Taunt, you can choose which enemies remain taunted and which the effect ends for. You must remain at or below this limit.",
+                [ModData.Traits.Guardian])
+            .WithPermanentQEffect(qfFeat => qfFeat.Id = ModData.QEffectIds.GroupTaunt);
         
         // Juggernaut Charge
         yield return new TrueFeat(
@@ -2127,13 +2131,10 @@ public static class GuardianFeats
             .WithInappropriateBecauseOfBadInventory(RequiresMediumOrHeavyArmor);
         
         // Mighty Bulwark
-        Feat mightyBulwark = (AllFeats.GetFeatByFeatName(FeatName.MightyBulwark) as TrueFeat)!
-            .WithLevel(8);
-        LevelPrerequisite levelReq = mightyBulwark.Prerequisites.OfType<LevelPrerequisite>().First();
-        mightyBulwark.Prerequisites.Remove(levelReq);
+        TrueFeat mightyBulwark = (AllFeats.GetFeatByFeatName(FeatName.MightyBulwark).WithLevel(8) as TrueFeat)!;
+        mightyBulwark.Prerequisites.RemoveAll(req => req is LevelPrerequisite);
         mightyBulwark.Prerequisites.Add(new LevelPrerequisite(8));
-        mightyBulwark.Traits.Add(ModData.Traits.Guardian);
-        mightyBulwark.Prerequisites.Add(new ClassPrerequisite([ModData.Traits.Guardian]));
+        mightyBulwark.WithAllowsForAdditionalClassTrait(ModData.Traits.Guardian);
         
         // Repositioning Block
         yield return new TrueFeat(
@@ -2365,10 +2366,9 @@ public static class GuardianFeats
             .WithActionCost(1)
             .WithPermanentQEffect(qfFeat =>
             {
-                bool hasDevastate = qfFeat.Owner.HasFeat(ModData.FeatNames.DevastatingShieldWallop);
                 
                 qfFeat.AddToOffenseBlock = qfThis =>
-                    qfThis.Name!.WithTag("b") + " [flourish] Make a shield Strike that stupefies the target." + (hasDevastate ? " {Blue}The target also makes a Fortitude saving throw against being knocked prone and stunned 1.{/Blue}" : null);
+                    qfThis.Name!.WithTag("b") + " [flourish] Make a shield Strike that stupefies the target." + (qfThis.Owner.HasEffect(ModData.QEffectIds.DevastatingShieldWallop) ? " {Blue}The target also makes a Fortitude saving throw against being knocked prone and stunned 1.{/Blue}" : null);
 
                 qfFeat.ProvideStrikeModifierIncludingForThrownStrike = (item, thrown) =>
                 {
@@ -2378,25 +2378,29 @@ public static class GuardianFeats
                     int baseValue = item.HasTrait(MoreShields.ModData.Traits.CoverShield)
                         ? 2
                         : 1;
-                    
+                    bool hasDevastate = qfFeat.Owner.HasEffect(ModData.QEffectIds.DevastatingShieldWallop);
+
+                    StrikeModifiers strikeMods = new StrikeModifiers()
+                    {
+                        AdditionalTraits = [Trait.Flourish, ModData.Traits.Guardian]
+                    };
                     CombatAction wallop = StrikeRules
                         .CreateStrike(
-                            qfFeat.Owner,
-                            item,
+                            qfFeat.Owner, item,
                             thrown || item.HasTrait(Trait.Ranged)
                                 ? RangeKind.Ranged
                                 : RangeKind.Melee,
-                            -1,
-                            thrown,
-                            new StrikeModifiers()
-                            {
-                                AdditionalTraits = [Trait.Flourish, ModData.Traits.Guardian]
-                            })
+                            -1, thrown, strikeMods)
                         .WithStrikeNameAndIllustrationChange(
                             "Shield Wallop",
                             IllustrationName.BrainDrain,
                             thrown)
+                        .WithDescription(StrikeRules.CreateBasicStrikeDescription4(
+                            strikeMods,
+                            additionalSuccessText: $"The target is {{r}}stupefied {baseValue}{{/r}}." + (hasDevastate ? " The target also makes a Fortitude saving throw against being knocked prone and stunned 1." : null),
+                            additionalCriticalSuccessText: $"The target is {{r}}stupefied {baseValue + 1}{{/r}}." + (hasDevastate ? " The target also makes a Fortitude saving throw against being knocked prone and stunned 1." : null)))
                         .WithActionId(ModData.ActionIds.ShieldWallop)
+                        .WithExtraTrait(0, ModData.ModTrait)
                         .WithHitAndDealDamage(async (caster, action, target) =>
                         {
                             if (action.CheckResult >= CheckResult.Success)
@@ -2404,11 +2408,25 @@ public static class GuardianFeats
                                     QEffect.Stupefied(action.CheckResult == CheckResult.CriticalSuccess ? baseValue+1 : baseValue)
                                         .WithExpirationAtStartOfSourcesTurn(caster, 1));
                         });
-                    wallop.Traits = new Traits([ModData.ModTrait, ..wallop.Traits.ToList()], wallop);
-                    wallop.Description = StrikeRules.CreateBasicStrikeDescription4(
-                        wallop.StrikeModifiers,
-                        additionalSuccessText: $"The target is {{r}}stupefied {baseValue}{{/r}}." + (hasDevastate ? " The target also makes a Fortitude saving throw against being knocked prone and stunned 1." : null),
-                        additionalCriticalSuccessText: $"The target is {{r}}stupefied {baseValue + 1}{{/r}}." + (hasDevastate ? " The target also makes a Fortitude saving throw against being knocked prone and stunned 1." : null));
+                    
+                    var oldGoodness = ((CreatureTarget)wallop.Target).CreatureGoodness;
+                    wallop.WithGoodnessAgainstEnemy((tar, a, d) =>
+                    {
+                        float goodness = oldGoodness(tar, a, d) + a.AI.Stupefy(d, baseValue);
+                        if (hasDevastate)
+                            goodness += a.AI.DealDamageWithBasicSave(
+                                CombatAction.CreateSimple(a, "Devasting Shield Wallop")
+                                    .WithActionCost(0)
+                                    .WithExtraTrait(Trait.AlwaysHits),
+                                new SavingThrow(Defense.Fortitude, a.ClassDC()),
+                                d.Defenses.GetSavingThrow(Defense.Fortitude, tar.OwnerAction).Bonus,
+                                d,
+                                // Prone goodness, and also partial goodness for
+                                // stun since it requires a fumble.
+                                a.AI.KnockProne(d) + (a.AI.Stun(d, 1) / 2)
+                            );
+                        return goodness;
+                    });
                     
                     return wallop;
                 };
@@ -2800,6 +2818,8 @@ public static class GuardianFeats
                 [Trait.Flourish, ModData.Traits.Guardian])
             .WithPermanentQEffect(qfFeat =>
             {
+                qfFeat.Id = ModData.QEffectIds.DevastatingShieldWallop;
+                
                 qfFeat.AfterYouDealDamage = async (self, action, target) =>
                 {
                     if (action.ActionId != ModData.ActionIds.ShieldWallop
@@ -3099,7 +3119,7 @@ public static class GuardianFeats
                                 .WithAdditionalRestriction(self =>
                                 {
                                     bool usable = false;
-                                    var tauntedReq = ModData.CommonRequirements.IsMyTauntedEnemy();
+                                    var tauntedReq = ModData.CommonRequirements.MustBeMyTauntedEnemy();
                                     var offGuardReq = ModData.CommonRequirements.OffGuardDueToMyTaunt();
                                     if (self.Battle.AllCreatures.Any(cr =>
                                             tauntedReq.Satisfied(self, cr)
@@ -3118,7 +3138,7 @@ public static class GuardianFeats
                             Creature? chosen = null;
                             Action<CombatAction> adjustStrike = strike =>
                             {
-                                CreatureTargetingRequirement tauntedReq = ModData.CommonRequirements.IsMyTauntedEnemy();
+                                CreatureTargetingRequirement tauntedReq = ModData.CommonRequirements.MustBeMyTauntedEnemy();
                                 CreatureTargetingRequirement offGuardReq = ModData.CommonRequirements.OffGuardDueToMyTaunt();
                                 ((CreatureTarget)strike.Target).WithAdditionalConditionOnTargetCreature((a, d) =>
                                     tauntedReq.Satisfied(a, d)

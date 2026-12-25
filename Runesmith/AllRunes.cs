@@ -1087,11 +1087,11 @@ public static class AllRunes
                                     || drThis.DrawnOn is not Item drawnShield)
                                     return;
                                 
-                                qfThis.Owner.AddQEffect(CommonShieldRules.BonusToShieldHardness((_, dEvent, _, _, shield) =>
+                                qfThis.Owner.AddQEffect(CommonShieldRules.BonusToShieldHardness((_, dStuff, _, _, shield) =>
                                         shield == drawnShield
-                                        && dEvent.CombatAction?.Item?.WeaponProperties is not null
-                                        && dEvent.CombatAction.HasTrait(Trait.Ranged)
-                                        && dEvent.CombatAction.Item
+                                        && dStuff.Power?.Item?.WeaponProperties is not null
+                                        && dStuff.Power.HasTrait(Trait.Ranged)
+                                        && dStuff.Power.Item
                                             .DetermineDamageKinds()
                                             .Any(dk => dk.IsPhysical())
                                             ? new Bonus(bonusHardness, BonusType.Status, rune.FullName)
@@ -2035,7 +2035,8 @@ public static class AllRunes
                 IllustrationName.RunestoneWinged,
                 ModData.Illustrations.InvokeRune,
                 Direction.Southwest))
-            .ToFeat();
+            .ToFeat()
+            .WithInvokeRunePrereq();
         
         // En-, Diacritic Rune of Expansion
         yield return new Rune(
@@ -2515,7 +2516,7 @@ public static class AllRunes
                                                 return null;
 
                                             Bonus urBonus = new Bonus(bonusAmount, BonusType.Status,
-                                                "Ur, Diacritic Rune of Intensity");
+                                                rune.FullName);
 
                                             // Apply to an invocation action's damage
                                             if ((action.HasTrait(Trait.Invocation)
@@ -3995,6 +3996,8 @@ public static class AllRunes
             .ToFeat();
         
         // Yudici, Rune of Remonstrance
+        bool shieldsTakeDamage = !PlayerProfile.Instance
+            .IsBooleanOptionEnabled(MoreShields.ModData.BooleanOptions.ShieldsDontTakeDamage);
         yield return new Rune(
                 RuneId.Yudici,
                 "This majestic rune grants the shield's wielder the conviction to aid their allies.",
@@ -4100,8 +4103,14 @@ public static class AllRunes
                         }
                     }),
                 new RuneInvocationProperties(
-                        "All of the bearer's allies in a 10-foot emanation gain a +1 status bonus to attack rolls and skill checks for 1 round.",
-                        null)
+                        $"{(shieldsTakeDamage ? "The shield regains 40 Hit Points. " : null)}All of the bearer's allies in a 10-foot emanation gain a +1 status bonus to attack rolls and skill checks for 1 round.",
+                        (shieldsTakeDamage
+                            ? (rune, level) =>
+                            {
+                                (int baseValue, _, int finalValue) = rune.CalculateHeightening(40, 3, 10, level);
+                                return $"The shield regains {S.HeightenedVariable(finalValue, baseValue)} Hit Points. All of the bearer's allies in a 10-foot emanation gain a +1 status bonus to attack rolls and skill checks for 1 round.";
+                            }
+                            : null))
                     .WithChosenTargeting(async (invokeAction, invokedRune, overrideTargets) =>
                     {
                         const int emanationSize = 2;
@@ -4129,9 +4138,27 @@ public static class AllRunes
                                         : null;
                             }));
 
+                        if (invokedRune.DrawnOn is Item shield
+                            && !PlayerProfile.Instance
+                                .IsBooleanOptionEnabled(MoreShields.ModData.BooleanOptions.ShieldsDontTakeDamage))
+                        {
+                            int healing = invokedRune.Rune
+                                .CalculateHeightening(40, 3, 10, invokedRune.Source!.Level)
+                                .FinalValue;
+                            CommonShieldRules.LogShieldHealing(
+                                invokeAction.Owner.Battle,
+                                effectTarget,
+                                shield,
+                                healing,
+                                invokedRune.Rune.FullName,
+                                out CommonShieldRules.ShieldProperties? props);
+                            props?.HP += healing;
+                        }
+
                         return effectTarget;
                     }),
                 [Trait.Aura, Trait.Divine])
+            .WithLevelText(shieldsTakeDamage ? "+3" : null, shieldsTakeDamage ? "The Hit Points restored increases by 10." : null)
             .ToFeat();
 
         #endregion
@@ -4608,12 +4635,17 @@ public static class AllRunes
 
     #endregion
 
+    public static string ToFeatTechnicalName(this Rune rune)
+    {
+        return // Remove the '-' for backwards compatibility with changes
+            $"{ModData.ID_PREPEND}Rune.{rune.WordName.TrimEnd('-')}";
+    }
+
     public static Feat ToFeat(this Rune rune, Action<Feat>? adjustFeat = null)
     {
         Feat runeFeat = new Feat(
                 ModManager.RegisterFeatName(
-                    // Remove the '-' for backwards compatibility with changes
-                    ModData.ID_PREPEND+"Rune."+rune.WordName.TrimEnd('-'),
+                    rune.ToFeatTechnicalName(),
                     rune.FullName),
                 rune.GetFlavorText(null, false),
                 CommonRuneRules.StatBlocks.CreateRuneDescription(

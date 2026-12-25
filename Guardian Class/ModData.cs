@@ -90,12 +90,18 @@ public static class ModData
                     : Usability.NotUsable("Must be wearing medium or heavy armor"));
         }
 
-        public static CreatureTargetingRequirement IsMyTauntedEnemy()
+        public static bool IsMyTauntedEnemy(Creature guardian, Creature target)
+        {
+            return target.QEffects.Any(qf =>
+                qf.Id == ModData.QEffectIds.TauntTarget
+                && qf.Source == guardian
+                /*&& qf.Key == ModData.CommonQfKeys.TAUNTED_ENEMY + guardian.Name*/);
+        }
+
+        public static CreatureTargetingRequirement MustBeMyTauntedEnemy()
         {
             return new LegacyCreatureTargetingRequirement((a, d) =>
-                d.QEffects.Any(qf =>
-                    qf.Id == ModData.QEffectIds.TauntTarget
-                    && qf.Key == ModData.CommonQfKeys.TAUNTED_ENEMY + a.Name)
+                IsMyTauntedEnemy(a, d)
                     ? Usability.Usable
                     : Usability.NotUsableOnThisCreature("Not your taunted enemy"));
         }
@@ -383,6 +389,8 @@ public static class ModData
         public static QEffectId CoveringStance;
         public static QEffectId HamperingStance;
         public static QEffectId ParagonsGuard;
+        public static QEffectId GroupTaunt;
+        public static QEffectId DevastatingShieldWallop;
         
         public static void Initialize()
         {
@@ -392,6 +400,8 @@ public static class ModData
             CoveringStance = ModManager.SafelyRegisterEnumMember<QEffectId>("CoveringStance");
             HamperingStance = ModManager.SafelyRegisterEnumMember<QEffectId>("HamperingStance");
             ParagonsGuard = ModManager.SafelyRegisterEnumMember<QEffectId>("ParagonsGuard");
+            GroupTaunt = ModManager.SafelyRegisterEnumMember<QEffectId>("GroupTaunt");
+            DevastatingShieldWallop = ModManager.SafelyRegisterEnumMember<QEffectId>("DevastatingShieldWallop");
         }
     }
     

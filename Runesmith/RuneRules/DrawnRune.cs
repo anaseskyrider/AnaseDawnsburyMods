@@ -35,6 +35,7 @@ public class DrawnRune : QEffect
     public static readonly List<Trait> DrawTraits =
     [
         ModData.Traits.Tattooed,
+        ModData.Traits.Orbiting,
         Trait.Etched,
         Trait.Traced,
     ];
@@ -403,7 +404,7 @@ public class DrawnRune : QEffect
     /// <param name="runesmith">(nullable) The creature who drew the runes. If null, a source is not required.</param>
     /// <param name="qf">The QEffect which must be a DrawnRune.</param>
     /// <param name="includeDisabled">If true, include disabled runes (such as for the Runic Reprisal feat).</param>
-    public static bool IsInvokeableRune(Creature? runesmith, QEffect qf, bool includeDisabled = false)
+    public static bool IsInvokableRune(Creature? runesmith, QEffect qf, bool includeDisabled = false)
     {
         return qf is DrawnRune dr
                && (runesmith is null || dr.Source == runesmith)
@@ -484,7 +485,7 @@ public class DrawnRune : QEffect
         
         // Draw trait
         Trait drawTrait = this.DrawTrait;
-        lines.Add(DrawnRune.TraitToDescription(drawTrait)!);
+        lines.Add(DrawnRune.TraitToDescription(drawTrait));
         
         // Traditions and bonus traits
         string? traditions = this.TraditionsToDescription();
@@ -596,6 +597,7 @@ public class DrawnRune : QEffect
         this.Traits.Add(newTrait.Value);
 
         if (newTrait.Value == ModData.Traits.Tattooed
+            || newTrait.Value == ModData.Traits.Orbiting
             || newTrait.Value == Trait.Etched)
             this.ExpiresAt = ExpirationCondition.Never;
         else if (newTrait.Value == Trait.Traced)

@@ -14,21 +14,29 @@ using Dawnsbury.Core.Creatures;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
 using Dawnsbury.Core.Mechanics.Enumerations;
+using Dawnsbury.Core.Mechanics.Rules;
 using Dawnsbury.Core.Mechanics.Targeting;
 using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
 using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
+using Dawnsbury.Core.StatBlocks.Monsters.L15;
 using Dawnsbury.Display.Illustrations;
 using Dawnsbury.IO;
 using Dawnsbury.Modding;
 using Dawnsbury.Mods.LoresAndWeaknesses;
 using Microsoft.Xna.Framework;
+using SpiritDamage;
 
 namespace Dawnsbury.Mods.SlayerClass;
 
 public static class Slayer
 {
+    public static (string Flavor, string Trigger, string Rules) OnTheHuntDescription = (
+        "Whether you’re facing your quarry or not, your slayer's instincts let you seize on any advantage, chasing the thrill of battle to victory.",
+        "You see your quarry be critically hit, or any creature within 60 feet be reduced to 0 Hit Points.",
+        $"You gain the quickened condition until the end of your next turn, and you can use the extra action only to Step, Stride, or use an action with the {ModData.Tooltips.Relentless("relentless")} trait.");
+    
     public static Lore MonsterLore { get; set; } = null!;
 
     public static void Load()
@@ -43,6 +51,8 @@ public static class Slayer
         
         foreach (Feat ft in CreateFeats())
             ModManager.AddFeat(ft);
+        
+        LoadMirrorEntity();
     }
     
     public static IEnumerable<Feat> CreateFeats()
@@ -58,14 +68,13 @@ public static class Slayer
         // On the Hunt
         Feat onTheHunt = new Feat(
                 ModData.FeatNames.OnTheHunt,
-                "Whether you’re facing your quarry or not, your slayer's instincts let you seize on any advantage, chasing the thrill of battle to victory.",
+                OnTheHuntDescription.Flavor,
                 $$"""
-                {b}Trigger{/b} You see your quarry be critically hit, or any creature within 60 feet be reduced to 0 Hit Points.
+                {b}Trigger{/b} {{OnTheHuntDescription.Trigger}}
                 
-                You gain the quickened condition until the end of your next turn, and you can use the extra action only to Step, Stride, or use an action with the {{ModData.Tooltips.Relentless("relentless")}} trait.
+                {{OnTheHuntDescription.Rules}}
                 """,
-                [],
-                null)
+                [], null)
             .WithPermanentQEffect(
                 $"When your quarry is crit or any creature within 60 feet is reduced to 0 HP, become quickened until the end of your next turn {{i}}(only to Step, Stride, or use {ModData.Tooltips.Relentless("relentless")} actions){{/i}}.",
                 qfFeat =>
@@ -78,14 +87,6 @@ public static class Slayer
                         qfTech =>
                         {
                             qfTech.Name = "[ON THE HUNT: QUARRY IS CRIT]";
-                            /*qfTech.YouAreTargetedByARoll = async (qfThis, action, result) =>
-                            {
-                                if (result.CheckResult >= CheckResult.CriticalSuccess
-                                    && action.HasTrait(Trait.Attack)
-                                    && !action.HasTrait(Trait.AttackDoesNotTargetAC))
-                                    await AskToGoOnTheHunt("Your quarry, {Blue}"+qfThis.Owner+"{/Blue}, has been critically hit");
-                                return false;
-                            };*/
                             qfTech.AfterYouAreTargetedReaction = (qfThis, action, result) =>
                             {
                                 // A "critical hit" is an attack roll, but Dawnsbury Days
@@ -97,7 +98,9 @@ public static class Slayer
                                     return null;
 
                                 // user.ToColoredBoldedName() + " used " + action.ShortName + "."
-                                ReactionOption? reactOpt = AskToGoOnTheHuntReaction($"{action.Owner.ToColoredBoldedName()} used {action.ShortName} to {{Green}}critically hit{{/Green}} your quarry, {qfThis.Owner.ToColoredBoldedName()}");
+                                ReactionOption? reactOpt = AskToGoOnTheHuntReaction(
+                                    qfFeat.Owner,
+                                    $"{action.Owner.ToColoredBoldedName()} used {action.ShortName} to {{Green}}critically hit{{/Green}} your quarry ({qfThis.Owner.ToColoredBoldedName()})");
 
                                 // IDE complains about directly returning this, presumably for reasons
                                 // related to implicit conversion. So I'm just avoiding it here.
@@ -121,7 +124,9 @@ public static class Slayer
                             qfTech.WhenCreatureDiesAtStateCheckAsync = async qfThis =>
                             {
                                 doNotHunt.Add(qfThis.Owner);
-                                await AskToGoOnTheHunt("{Blue}"+qfThis.Owner+"{/Blue} has dropped to 0 HP");
+                                await AskToGoOnTheHunt(
+                                    qfFeat.Owner,
+                                    qfThis.Owner.ToColoredName()+" has dropped to 0 HP");
                                 doNotHunt.Remove(qfThis.Owner);
                             };
                             qfTech.AfterYouTakeDamageReaction = (qfThis, @event) =>
@@ -130,13 +135,10 @@ public static class Slayer
                                     || qfThis.Owner.HasEffect(QEffectId.Unconscious)
                                     || qfThis.Owner.HasEffect(QEffectId.Dying))
                                     return null;
-
-                                // string fromWhere = damageEventCombatAction == null
-                                //  ? "."
-                                //  : $" from {damageEventCombatAction.Owner.ToColoredBoldedName()}'s {damageEventCombatAction.Name}.";
-                                // 
-                                // $"You took {totalDamage} damage{fromWhere}"
-                                ReactionOption? reactOpt = AskToGoOnTheHuntReaction($"{qfThis.Owner.ToColoredBoldedName()} has been reduced to 0 Hit Points within 60 feet of you");
+                                
+                                ReactionOption? reactOpt = AskToGoOnTheHuntReaction(
+                                    qfFeat.Owner,
+                                    $"{qfThis.Owner.ToColoredBoldedName()} has been reduced to 0 Hit Points within 60 feet of you");
 
                                 // IDE complains about directly returning this, presumably for reasons
                                 // related to implicit conversion. So I'm just avoiding it here.
@@ -145,43 +147,6 @@ public static class Slayer
                                 return reactOpt;
                             };
                         });
-
-                    return;
-                    
-                    async Task<bool> AskToGoOnTheHunt(string reason)
-                    {
-                        // Don't ask again if it wouldn't be longer
-                        if (qfFeat.Owner.QEffects.Any(qf =>
-                                qf.Key == ModData.CommonQfKeys.ON_THE_HUNT
-                                && qf.CannotExpireThisTurn))
-                            return false;
-                        if (!await qfFeat.Owner.Battle.AskToUseReaction(
-                                qfFeat.Owner,
-                                $$"""
-                                  {b}On The Hunt{/b} {icon:Reaction}
-                                  {{reason}}. Become quickened until the end of your next turn? {i}(Only to Step, Stride, or use {{ModData.Tooltips.Relentless("relentless")}} actions.){/i}
-                                  """,
-                                ModData.Illustrations.OnTheHunt,
-                                [ModData.Traits.Slayer, ModData.Traits.Relentless]))
-                            return false;
-                        await GoOnTheHunt(qfFeat.Owner);
-                        return true;
-                    }
-
-                    ReactionOption? AskToGoOnTheHuntReaction(string reason)
-                    {
-                        // Don't ask again if it wouldn't be longer
-                        if (qfFeat.Owner.QEffects.Any(qf =>
-                                qf.Key == ModData.CommonQfKeys.ON_THE_HUNT
-                                && qf.CannotExpireThisTurn))
-                            return null;
-                        if (!qfFeat.Owner.Actions.CanTakeActions())
-                            return null;
-                        return ReactionOption.WrapFullcast(
-                                OnTheHuntAction(qfFeat.Owner),
-                                $"Become {{r}}quickened{{/r}} until the end of your next turn. {{i}}(Only to Step, Stride, or use {ModData.Tooltips.Relentless("relentless")} actions.){{/i}}")
-                            .WithTriggerReason(reason+".");
-                    }
                 });
         yield return onTheHunt;
         
@@ -320,6 +285,9 @@ public static class Slayer
                             $"Choose {(max > 1 ? max : "a")} {(hasPackSlayer ? "creature or group" : "creature")} to become your quarry.",
                             async () =>
                             {
+                                // If false, this doesn't consume your use of the reaction and can be tried again.
+                                bool completed = false;
+                                
                                 for (int i = 1; i <= max; i++)
                                 {
                                     // Copying from FoB. Keep this.
@@ -334,7 +302,7 @@ public static class Slayer
                                     // Group mark from Pack Slayer
                                     if (hasPackSlayer)
                                     {
-                                        CombatAction groupMark = MarkQuarryAction(qfThis.Owner, true)
+                                        CombatAction groupMarkCa = MarkQuarryAction(qfThis.Owner, true)
                                             .With(ca =>
                                             {
                                                 ((CreatureTarget)ca.Target).WithAdditionalConditionOnTargetCreature((a, d) =>
@@ -349,24 +317,24 @@ public static class Slayer
                                                              .Where(cr => cr.BaseName == target.BaseName)
                                                              .ToList())
                                                 {
-                                                    QEffect? groupMark = enemy.QEffects.FirstOrDefault(qf =>
+                                                    QEffect? groupMarkQf = enemy.QEffects.FirstOrDefault(qf =>
                                                         qf.Id == ModData.QEffectIds.MarkedQuarry && qf.Source == caster);
-                                                    if (groupMark is null)
+                                                    if (groupMarkQf is null)
                                                     {
-                                                        groupMark = MarkQuarry(caster);
-                                                        enemy.AddQEffect(groupMark);
+                                                        groupMarkQf = MarkQuarry(caster);
+                                                        enemy.AddQEffect(groupMarkQf);
                                                     }
 
                                                     // When this creature dies, ensure all others in its group can no longer
                                                     // grant a trophy upon death.
-                                                    groupMark.WhenCreatureDiesAtStateCheckAsync += async qfMark =>
+                                                    groupMarkQf.WhenCreatureDiesAtStateCheckAsync += async qfMark =>
                                                     {
                                                         foreach (Creature enemy2 in qfMark.Owner.Battle.AllCreatures
                                                                      .Where(cr => cr.BaseName == qfMark.Owner.BaseName))
                                                         {
                                                             QEffect? myMark = enemy2.QEffects.FirstOrDefault(qf =>
-                                                                qf.Id == ModData.QEffectIds.MarkedQuarry &&
-                                                                qf.Source == caster);
+                                                                qf.Id == ModData.QEffectIds.MarkedQuarry
+                                                                && qf.Source == caster);
                                                             if (!(myMark?.Traits.Contains(ModData.Traits.DoNotClaimTrophy) ??
                                                                   false))
                                                             {
@@ -377,7 +345,7 @@ public static class Slayer
                                                     };
                                                 }
                                             });
-                                        GameLoop.AddDirectUsageOnCreatureOptions(groupMark, options);
+                                        GameLoop.AddDirectUsageOnCreatureOptions(groupMarkCa, options);
                                     }
 
                                     Option chosenOption;
@@ -389,7 +357,8 @@ public static class Slayer
                                             qfThis.Owner + $" has no{(max > 1 ? (" " + 1.Ordinalize2() + " ") : " ")}quarry to mark.", "Mark Quarry {icon:FreeAction}",
                                             "{i}" + markQuarry.FlavorText + "{/i}\n\n" + markQuarry.RulesText,
                                             new Traits([..markQuarry.Traits.ToList(), ModData.Traits.Slayer]));*/
-                                        return;
+                                        completed = true;
+                                        break;
                                     }
                                     else if (options.Count <= max)
                                         chosenOption = options[0];
@@ -406,10 +375,18 @@ public static class Slayer
                                             })).ChosenOption;
                                     }
 
-                                    await chosenOption.Action();
+                                    if (chosenOption is CancelOption)
+                                    {
+                                        completed = false;
+                                        break;
+                                    }
+
+                                    completed = await chosenOption.Action();
                                 }
                                 
                                 qfThis.StartOfCombatReaction = null;
+
+                                return completed;
                             });
                     };
                     
@@ -468,7 +445,7 @@ public static class Slayer
                             ItemName.SpellScroll,
                             new ScrollIllustration(IllustrationName.Scroll, ModData.Illustrations.DdSun),
                             "To my dear slayer,",
-                            0, 0, [])
+                            0, 0)
                             .WithDescription(
                                 """
                                 {i}Your tutor has packed a note, ensuring good health and safety on your adventures.{/i}
@@ -624,6 +601,194 @@ public static class Slayer
             });
         yield return slayerClass;
     }
+
+    public static void LoadMirrorEntity()
+    {
+        MirrorEntity.RegisterClassTemplate(
+            ModData.Traits.Slayer,
+            MirrorEntity.MirrorEntityBaseStatblock.Fighter,
+            cr =>
+            {
+                // Attributes
+                // Enhance STR and INT.
+                // For balance, add a CON penalty since WIS is their more iconic defense, and lower their CHA.
+                cr.Abilities.Strength++;
+                cr.Abilities.Intelligence++;
+                cr.Abilities.Constitution--;
+                cr.Abilities.Charisma--;
+                
+                // Skills
+                cr.Skills.Set(Skill.Society, 25);
+                cr.Skills.Set(MonsterLore.Skill, 25);
+                
+                // Equipment
+                // Replace greatsword with a battleaxe.
+                // Keep other hand free.
+                cr.HeldItems.Clear();
+                cr.AddHeldItem(Items.CreateNew(ItemName.BattleAxe)
+                    .WithModificationRune(ItemName.WeaponPotencyRunestone2)
+                    .WithModificationRune(ItemName.GreaterStrikingRunestone)
+                    .WithModificationRune(ItemName.FlamingRunestoneGreater)
+                    .WithModificationRune(ItemName.FrostRunestoneGreater));
+                
+                // Features
+                // 1. On the Hunt
+                cr.WithFeat(ModData.FeatNames.OnTheHunt);
+                if (Settings.CurrentDifficulty >= Difficulty.Hard)
+                {
+                    QEffect? huntQf = cr.QEffects
+                        .FirstOrDefault(qf =>
+                            qf.Description?.Contains(
+                                "When your quarry is crit or any creature within 60 feet is reduced to 0 HP") ?? false);
+                    huntQf?.Description = huntQf.Description?.Replace(
+                        "When your quarry is crit or any creature within 60 feet is reduced to 0 HP",
+                        "When combat begins, an enemy is crit, or any creature within 60 feet is reduced to 0 HP");
+                }
+                // 2. Honed Strike
+                cr.AddQEffect(new QEffect()
+                {
+                    AddToOffenseBlock = _ =>
+                        $"{{b}}Honed Strike {{icon:TwoActions}}{{/b}} [concentrate, {ModData.Tooltips.Relentless("relentless")}] Strike with a +2 circumstance bonus and ignore the Concealed condition.",
+                    ProvideStrikeModifierIncludingForThrownStrike = (item, thrown) =>
+                    {
+                        CombatAction honedStrike = StrikeRules.CreateStrike(
+                                cr,
+                                item,
+                                thrown || item.HasTrait(Trait.Ranged)
+                                    ? RangeKind.Ranged
+                                    : RangeKind.Melee,
+                                -1,
+                                thrown,
+                                new StrikeModifiers()
+                                {
+                                    AdditionalBonusesToAttackRoll =
+                                    [
+                                        new Bonus(2, BonusType.Circumstance, "Honed strike")
+                                    ],
+                                    AdditionalTraits = [Trait.Concentrate, ModData.Traits.Relentless],
+                                    HuntersAim = true,
+                                })
+                            .WithStrikeNameAndIllustrationChange2(
+                                "Honed Strike",
+                                IllustrationName.TargetSheet,
+                                thrown,
+                                item)
+                            .WithActionCost(2)
+                            .With(ca =>
+                            {
+                                ca.Description = StrikeRules.CreateBasicStrikeDescription2(ca.StrikeModifiers,
+                                    "You gain a +2 circumstance bonus to the attack roll and ignore your target's Concealed condition (but not the Hidden condition).");
+                                ca.ShortDescription += ", and ignore the Concealed condition";
+                                ca.Traits = new Traits([ModData.ModTrait, ..ca.Traits.ToList()], ca);
+                            });
+
+                        return honedStrike;
+                    }
+                });
+                // 3. Hunting Spike
+                cr.AddQEffect(new QEffect()
+                {
+                    AddToDefenseBlock = _ =>
+                        "{b}Consecrated Panoply.{/b} You have a +1 status bonus to saves vs magic.",
+                    BonusToDefenses = (_, action, def) =>
+                        action?.CountsAsMagical is true && def.IsSavingThrow()
+                            ? new Bonus(1, BonusType.Status, "Consecrated panoply") : null,
+                    AddToOffenseBlock = qfThis =>
+                        $"{{b}}Hunting Spike {{icon:Action}}{{/b}} [manipulate, {ModData.Tooltips.Relentless("relentless")}] Draw and Strike with one of your {qfThis.AdditionalUnarmedStrike?.Name}s.",
+                    AdditionalUnarmedStrike = Items.CreateHuntingSpike(cr, ItemName.Dagger, UnholyTrait.Unholy)
+                        .WithModificationRune(ItemName.WeaponPotencyRunestone2)
+                        .WithModificationRune(ItemName.GreaterStrikingRunestone)
+                        .WithModificationRune(ItemName.UnholyRunestone)
+                        .WithModificationRune(ItemName.WoundingRunestone),
+                    AdjustStrikeAction = (qfThis, action) =>
+                    {
+                        if (!action.HasTrait(Trait.Strike)
+                            || action.Item?.HasTrait(ModData.Traits.HuntingSpike) != true)
+                            return;
+                        action.WithExtraTrait(Trait.Manipulate);
+                        action.WithExtraTrait(ModData.Traits.Relentless);
+                        action.WithAdjustTarget<CreatureTarget>(crTar => crTar
+                            .WithAdditionalConditionOnTargetCreature(new FreeHandTargetingRequirement()));
+                        // Include bleed damage evaluation.
+                        // Goal is for the AI to prefer to make an agile -4 Strike
+                        // to apply Bleed, over a direct -5 Strike.
+                        var oldGoodness = (action.Target as CreatureTarget)!.CreatureGoodness;
+                        action.WithGoodnessAgainstEnemy((tar, a, d) =>
+                        {
+                            return
+                                oldGoodness(tar, a, d)
+                                + (d.QEffects.Any(qf =>
+                                    qf.Id is QEffectId.PersistentDamage
+                                    && qf.GetPersistentDamageKind() is DamageKind.Bleed)
+                                   || d.WeaknessAndResistance.Immunities.Contains(DamageKind.Bleed)
+                                    ? 0f
+                                    // Uses d6 average, and the finite determination for DC 15.
+                                    : 11.666666f); // 3.5 / ((21 - 15) / 20)
+                        });
+                    }
+                });
+                // 4. Automatic Recall Weakness
+                cr.AddQEffect(new QEffect()
+                {
+                    ProvideMainAction = qfThis =>
+                        (ActionPossibility)RecallWeakness
+                            .CreateRecallWeaknessAction(qfThis.Owner)
+                            .With(ca =>
+                            {
+                                ca.WithFullRename("Fast Recall Weakness");
+                                ca.Traits = new Traits([..ca.Traits.Where(t => t is not Trait.Basic)], ca);
+                            })
+                            .WithActionCost(0)
+                            .WithShortDescription(
+                                "(Once per round) Choose an enemy and make a check (usually Society) against a standard DC for their level, imposing a -1 circumstance penalty to their next saving throw on a success (-2 on a critical success).")
+                            .WithAdjustTarget<CreatureTarget>(crTar => crTar
+                                .WithAdditionalConditionOnTargetCreature((_, _) =>
+                                    qfThis.UsedThisTurn
+                                        ? Usability.NotUsable("Used this turn")
+                                        : Usability.Usable))
+                            .WithEffectOnChosenTargets(async (_, _) => qfThis.UsedThisTurn = true)
+                            // Encourage AI goodness of Recall Weakness
+                            .WithGoodnessAgainstEnemy((tar, a, d) =>
+                            {
+                                /*var spec = tar.OwnerAction.ActiveRollSpecification!;
+                                var bonus = spec.TaggedDetermineBonus
+                                    .CalculatedNumberProducer(tar.OwnerAction, a, d)
+                                    .TotalNumber;
+                                var def = spec.TaggedDetermineDC
+                                    .CalculatedNumberProducer(tar.OwnerAction, a, d)
+                                    //.BonusNumberForAI;
+                                    .TotalNumber;
+                                /*return action.Owner.AI.DealDamageWithAttack(action, bonus, def, defender, action.Owner.AiLevelMinimum1);#1#
+                                return ((21 - (def - bonus)) / 20f) * a.AiLevelMinimum1;*/
+                                return a.AiLevelMinimum1;
+                            }),
+                });
+
+                // Class feats (4-5)
+                // 1. Blood Rush
+                // This is baked into On the Hunt's description, but
+                // functions as Blood Rush (slightly nerfed, uses reaction).
+                if (Settings.CurrentDifficulty >= Difficulty.Hard)
+                {
+                    cr.AddQEffect(new QEffect()
+                    {
+                        // Debuggable identifier, not meant for display anywhere.
+                        Name = "[BLOOD RUSH]",
+                        // Doesn't need to be pretty, don't use ReactionOption.
+                        StartOfCombat = async qfThis =>
+                            await AskToGoOnTheHunt(qfThis.Owner, "Combat has begun.", "Blood Rush")
+                    });
+                }
+                // 2-4. Double Quarry, Instant Enmity, Endless Enmity
+                // This isn't a true effect. All enemies are considered its quarry for
+                // requirement purposes, and it doesn't actually mark anybody.
+                // (See: IsMyQuarry()).
+                // 5. Blood for Blood
+                cr.WithFeat(ModData.FeatNames.BloodForBlood);
+                // 6. Open Wound
+                cr.WithFeat(ModData.FeatNames.OpenWound);
+            });
+    }
     
     public static CombatAction MarkQuarryAction(Creature slayer, bool isGroup = false)
     {
@@ -692,52 +857,162 @@ public static class Slayer
         {
             Id = ModData.QEffectIds.MarkedQuarry,
             Traits = doNotClaimTrophy ? [ModData.Traits.DoNotClaimTrophy] : [],
-            // TODO: Grant trophies upon win, not upon kill, so that backing out or failing does not grant a trophy.
-            // QEffect.EndOfCombat supplies a bool that says whether you won or not
+            Tag = new List<Item>(),
             WhenCreatureDiesAtStateCheckAsync = async qfThis =>
             {
                 if (qfThis.Traits.Contains(ModData.Traits.DoNotClaimTrophy))
                     return;
                 Item newTrophy = Trophies.CreateTrophy(qfThis.Owner);
-                slayer.Battle.Encounter.Rewards.Add(newTrophy);
-                slayer.Battle.CampaignState?.CommonLoot.Add(newTrophy);
                 slayer.Battle.Log(
-                    "Trophy claimed from {Blue}" + qfThis.Owner.Name + "{/Blue}.",
+                    $"Trophy claimed from {qfThis.Owner.ToColoredName()}.",
                     newTrophy.Name,
                     newTrophy.Description,
                     new Traits(newTrophy.Traits));
                 // Prevent duplicate trophies in some instances
                 qfThis.Traits.Add(ModData.Traits.DoNotClaimTrophy);
+                (qfThis.Tag as List<Item>)!.Add(newTrophy);
+            },
+            EndOfCombat = async (qfThis, victory) =>
+            {
+                if (!victory)
+                    return;
+                foreach (Item trophy in (qfThis.Tag as List<Item>)!)
+                {
+                    slayer.Battle.Encounter.Rewards.Add(trophy);
+                    // Commented out. Was adding trophies twice.
+                    //slayer.Battle.CampaignState?.CommonLoot.Add(trophy);
+                }
             }
         };
     }
 
     public static bool IsMyQuarry(Creature slayer, Creature target)
     {
-        return target.QEffects.Any(qf =>
-            qf.Id == ModData.QEffectIds.MarkedQuarry && qf.Source == slayer);
+        return
+            // NPCs treat all enemies as their quarry without using the effect itself.
+            (slayer.PersistentCharacterSheet is null && slayer.EnemyOf(target))
+            || target.QEffects.Any(qf =>
+                qf.Id == ModData.QEffectIds.MarkedQuarry && qf.Source == slayer);
+    }
+    
+    public static bool CanGoOnTheHunt(Creature slayer)
+    {
+        return !slayer.QEffects.Any(qf =>
+            qf.Key == ModData.CommonQfKeys.ON_THE_HUNT
+            && qf.CannotExpireThisTurn)
+            && slayer.Actions.CanTakeActions();
+    }
+
+    public static async Task<bool> AskToGoOnTheHunt(Creature slayer, string reason, string? subName = null, bool isFreeAction = false)
+    {
+        // Don't ask again if it wouldn't be longer
+        if (CanGoOnTheHunt(slayer))
+            return false;
+        string question =
+            $$"""
+              {b}On The Hunt{{(subName is null ? null : $" ({subName})")}} {icon:Reaction}{/b}
+              {{reason}}. Become quickened until the end of your next turn? {i}(Only to Step, Stride, or use {{ModData.Tooltips.Relentless("relentless")}} actions.){/i}
+              """;
+        if (!isFreeAction && !await slayer.Battle.AskToUseReaction(
+                slayer, question,
+                ModData.Illustrations.OnTheHunt,
+                [ModData.Traits.Slayer, ModData.Traits.Relentless]))
+            return false;
+        if (isFreeAction && !await slayer.Battle.AskForConfirmation(
+                slayer,
+                ModData.Illustrations.OnTheHunt,
+                question,
+                "Yes"))
+            return false;
+        await GoOnTheHunt(slayer, isFreeAction);
+        return true;
+    }
+
+    /// <summary>
+    /// Create a ReactionOption for reactions that go On the Hunt.
+    /// </summary>
+    /// <remarks>
+    /// This overload is for the original On the Hunt reaction itself.
+    /// </remarks>
+    /// <param name="slayer">The reacting slayer.</param>
+    /// <param name="reason">The <see cref="ReactionOption.TriggerReason"/>.</param>
+    public static ReactionOption? AskToGoOnTheHuntReaction(Creature slayer, string reason)
+    {
+        // Don't ask again if it wouldn't be longer
+        if (!CanGoOnTheHunt(slayer))
+            return null;
+        
+        ReactionOption reactOpt = ReactionOption.WrapFullcast(
+                OnTheHuntAction(slayer),
+                $"Become {{r}}quickened{{/r}} until the end of your next turn. {{i}}(Only to Step, Stride, or use {ModData.Tooltips.Relentless("relentless")} actions.){{/i}}")
+            .WithTriggerReason(reason.TrimEnd('.')+".");
+        
+        return reactOpt;
+    }
+
+    /// <summary>
+    /// Create a ReactionOption for reactions that go On the Hunt.
+    /// </summary>
+    /// <remarks>
+    /// This overload is suitable for reactions that go On the Hunt as a free action, and therefore don't benefit from Ever Vigilant.
+    /// </remarks>
+    /// <param name="slayer">The reacting slayer.</param>
+    /// <param name="icon">The <see cref="CombatAction.Illustration"/>.</param>
+    /// <param name="name">The <see cref="CombatAction.Name"/>.</param>
+    /// <param name="flavorText">The <see cref="CombatAction"/>'s flavor text, if any.</param>
+    /// <param name="rulesText">The <see cref="CombatAction"/>'s rules text.</param>
+    /// <param name="isFreeAction">Whether this ReactionOption is a free action. This doesn't affect On the Hunt itself, which is always used as a free action.</param>
+    /// <param name="reason">The <see cref="ReactionOption.TriggerReason"/>.</param>
+    public static ReactionOption? AskToGoOnTheHuntReaction(Creature slayer, Illustration? icon, string name, string? flavorText, string rulesText, bool isFreeAction, string reason)
+    {
+        // Don't ask again if it wouldn't be longer
+        if (!CanGoOnTheHunt(slayer))
+            return null;
+
+        CombatAction reaction = new CombatAction(
+                slayer,
+                icon ?? ModData.Illustrations.OnTheHunt,
+                name,
+                [ModData.Traits.Slayer],
+                null!,
+                Target.Self())
+            .WithDescription(flavorText, rulesText)
+            .WithActionCost(0)
+            .WithEffectOnSelf(async (_, self) =>
+                // Executes subsidiary action
+                await GoOnTheHunt(self, true));
+        
+        ReactionOption reactOpt = ReactionOption.WrapFullcast(
+                reaction,
+                $"Become {{r}}quickened{{/r}} until the end of your next turn. {{i}}(Only to Step, Stride, or use {ModData.Tooltips.Relentless("relentless")} actions.){{/i}}")
+            .WithTriggerReason(reason.TrimEnd('.')+".");
+
+        if (isFreeAction)
+            reactOpt.WithIsFreeAction();
+        
+        return reactOpt;
     }
 
     public static async Task GoOnTheHunt(Creature slayer, bool isFreeAction = false)
     {
         CombatAction goHunting = OnTheHuntAction(slayer, isFreeAction);
-        if (((SelfTarget)goHunting.Target).CanBeginToUse(slayer))
+        if ((goHunting.Target as SelfTarget)!.CanBeginToUse(slayer))
             await slayer.Battle.GameLoop.FullCast(goHunting);
     }
 
     public static CombatAction OnTheHuntAction(Creature slayer, bool isFreeAction = false)
     {
-        Feat onTheHunt = AllFeats.GetFeatByFeatName(ModData.FeatNames.OnTheHunt);
-        
         CombatAction goHunting = new CombatAction(
                 slayer,
                 ModData.Illustrations.OnTheHunt,
                 "On the Hunt",
-                [ModData.Traits.Slayer, Trait.DoNotShowOverheadOfActionName, Trait.DoNotShowInCombatLog],
+                [ModData.Traits.Slayer],
                 $$"""
-                  {i}{{onTheHunt.FlavorText}}{/i}
+                  {i}{{OnTheHuntDescription.Flavor}}{/i}
 
-                  {{onTheHunt.RulesText}}
+                  {b}Trigger{/b} {{OnTheHuntDescription.Trigger}}
+                  
+                  {{OnTheHuntDescription.Rules}}
                   """,
                 Target.Self()
                     // Doesn't work. Was hoping to make it so you'd only react while it was applied if it was your current turn so that you could extend the duration.
@@ -748,23 +1023,9 @@ public static class Slayer
             .WithActionCost(isFreeAction ? 0 : -2)
             .WithActionId(ModData.ActionIds.OnTheHunt)
             .WithSoundEffect(ModData.SfxNames.OnTheHunt)
-            .WithEffectOnSelf(async (action, self) =>
-            {
-                // Apply quickened
-                QEffect huntQF = OnTheHunt(self);
-                self.AddQEffect(huntQF);
-                
-                // Spruce up the logging.
-                // Always a reaction icon in the log.
-                string icon = $"{{icon:{(isFreeAction ? "FreeAction" : "Reaction")}}}";
-                self.Overhead(
-                    "On the Hunt " + icon,
-                    Color.Black,
-                    $"{self} goes {{b}}On the Hunt{{/b}} {icon}.",
-                    onTheHunt.Name,
-                    action.Description,
-                    new Traits([ModData.Traits.Slayer]));
-            });
+            .WithCastsOrUses("goes")
+            .WithEffectOnSelf(async (_, self) =>
+                self.AddQEffect(OnTheHunt(self)));
 
         return goHunting;
     }
@@ -772,8 +1033,8 @@ public static class Slayer
     public static QEffect OnTheHunt(Creature slayer)
     {
         QEffect onTheHunt = QEffect.Quickened(ca =>
-                ca.ActionId is ActionId.Step or ActionId.Stride or ActionId.StepByStepStride ||
-                ca.HasTrait(ModData.Traits.Relentless))
+                ca.ActionId is ActionId.Step or ActionId.Stride or ActionId.StepByStepStride
+                || ca.HasTrait(ModData.Traits.Relentless))
             .WithExpirationAtEndOfSourcesNextTurn(slayer, true);
         onTheHunt.DoNotShowUpOverhead = true;
         onTheHunt.Description =

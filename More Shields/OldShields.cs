@@ -157,19 +157,8 @@ public static class OldShields
                 });
         });
         
-        // Shield Ally
-        // The feat now adds a bonus to hardness that the game can broadly detect.
-        /*AdjustFeatByEnum(Champion.ShieldAllyFeatName, shieldAlly =>
-        {
-            shieldAlly.WithOnCreature(self =>
-            {
-                self.AddQEffect(CommonShieldRules.BonusToShieldHardness(2, "Shield ally"));
-            });
-        });*/
-        
         // Sparkling Targe
         // The subclass now adds a bonus to hardness that the game can broadly detect.
-        // The bonus also increases to 3 at level 15.
         AdjustFeatByEnum(FeatName.SparklingTarge, targe =>
         {
             targe.OnCreature += (_, self) =>
@@ -177,14 +166,12 @@ public static class OldShields
                 if (self.Level < 15)
                     return;
                 
-                self.AddQEffect(CommonShieldRules.BonusToShieldHardness((_, stuff, _, blocker, _) =>
+                self.AddQEffect(CommonShieldRules.BonusToShieldHardness((Creature _, DamageStuff stuff, Creature _, Creature blocker, Item _) =>
                 {
-                    if (!CommonShieldRules.DoesSparklingTargeShieldBlockApply(stuff.CombatAction, blocker))
+                    if (!Magus.DoesSparklingTargeShieldBlockApply(stuff, blocker))
                         return null;
                     return new Bonus(
-                        // PETR: Bonus is adding the missing higher level +1 from tabletop
-                        1,
-                        /*blocker.Level >= 15 ? 3 : blocker.Level >= 7 ? 2 : 1,*/
+                        blocker.Level >= 15 ? 3 : blocker.Level >= 7 ? 2 : 1,
                         BonusType.Untyped,
                         "Sparkling targe");
                 }));
@@ -337,7 +324,7 @@ public static class OldShields
                             defender + " uses {b}Emergency Targe{/b}.",
                             "Emergency Targe {icon:Reaction}",
                             "{i}Your targe comes readily in times of danger to avoid blows and spells.{/i}\n\nWhen an enemy would hit you with a melee Strike or a melee spell attack roll, or you would fail a save against an enemy's spell, as {icon:Reaction}a reaction, you can immediately raise a shield or cast {i}shield{/i} (its circumstance bonus applies to the triggering attack or spell).",
-                            new Traits([..AllFeats.GetFeatByFeatName(FeatName.EmergencyTarge).Traits.ToList(), ModData.Traits.ReactiveAction]));
+                            new Traits([..AllFeats.GetFeatByFeatName(FeatName.EmergencyTarge).Traits.ToList()]));
 
                         if (chosenShield.Tag is SpellId.Shield)
                             await defender.OfferOptions2(ap => ap.CombatAction.SpellId is SpellId.Shield);
@@ -446,7 +433,11 @@ public static class OldShields
             shieldAlly.OnCreature = null;
             shieldAlly.WithPermanentQEffect(
                 "Your shields prevent 2 more damage with Shield Block and have 50% more HP.",
-                qfFeat => qfFeat.Id = QEffectId.ShieldAlly);
+                qfFeat =>
+                {
+                    qfFeat.Id = QEffectId.ShieldAlly;
+                    qfFeat.Owner.AddQEffect(CommonShieldRules.BonusToShieldHardness(2, "Shield ally"));
+                });
         });
         
         AdjustFeatByEnum(Champion.AgileShieldGripFeatName, agileGrip =>
@@ -513,49 +504,7 @@ public static class OldShields
             "Shield properties",
             item =>
             {
-                List<string> details = [];
-
-                // AC
-                if (CommonShieldRules.GetAC(item) is { } acBonus)
-                    details.Add("{b}AC{/b} +" + acBonus + " {i}(Only when you " + ModData.Tooltips.ActionRaiseAShield("Raise this Shield") + "){/i}"); //+ (item.HasTrait(ModData.Traits.CoverShield) ? " (+4, {i}if you Take Cover behind it{/i})" : null));
-                else
-                    return null;
-                
-                // Hardness
-                if (item.Hardness > 0)
-                    details.Add($"{{b}}Hardness{{/b}} {item.Hardness.ToString()} {{i}}(Used for {ModData.Tooltips.ActionShieldBlock("Shield Block {icon:Reaction}")}){{/i}}");
-                else
-                    return null;
-                
-                // Current and max HP
-                CommonShieldRules.ShieldProperties? shieldProps = item.GetShieldProperties();
-                string hp = "{b}HP{/b} ";
-                int maxHP = shieldProps?.MaxHP ?? GetShieldMaxHP(item);
-                int? curHP = shieldProps?.HP;
-                if (curHP is null && maxHP > 0)
-                    curHP = maxHP;
-                if (maxHP > 0
-                    && !PlayerProfile.Instance.IsBooleanOptionEnabled(
-                        ModData.BooleanOptions.ShieldsDontTakeDamage))
-                {
-                    hp += $"{curHP}/{maxHP} {{i}}(Broken at 0 HP){{/i}}";
-                    details.Add(hp);
-                }
-        
-                // Speed penalty
-                int speedPenalty = item.HasTrait(ModData.Traits.FortressShield)
-                    ? -2
-                    : item.HasTrait(Trait.TowerShield)
-                        ? -1
-                        : 0;
-                if (speedPenalty < 0)
-                    details.Add("{b}Speed Penalty{/b} " + speedPenalty * 5 + " feet");
-                
-                // Hefty
-                if (item.HasTrait(ModData.Traits.Hefty14))
-                    details.Add("{b}Minimum Strength{/b} 14 {i}(if not met, Raise a Shield takes +1 action){/i}");
-
-                string shieldPropertiesBlock = string.Join("\n", details);
+                string? shieldPropertiesBlock = item.DescribeShieldProperties(true);
 
                 if (string.IsNullOrEmpty(shieldPropertiesBlock))
                     return null;
@@ -564,6 +513,36 @@ public static class OldShields
                     "SHIELD PROPERTIES",
                     shieldPropertiesBlock);
             });
+        
+        // Display shield HPs on character sheet.
+        // Get shield properties generator
+        int defenseIndex =
+            CreatureStatblock.CreatureStatblockSectionGenerators.FindIndex(block => block.Name == "Defense");
+        if (defenseIndex != -1
+            && CreatureStatblock.CreatureStatblockSectionGenerators[defenseIndex] is {} oldDefense)
+        {
+            CreatureStatblock.CreatureStatblockSectionGenerators[defenseIndex] = new CreatureStatblockSectionGenerator(
+                "Defense",
+                cr =>
+                {
+                    string? oldOutput = oldDefense.GenerateText(cr)?.Text;
+                    if (PlayerProfile.Instance.IsBooleanOptionEnabled(
+                            ModData.BooleanOptions.ShieldsDontTakeDamage)
+                        || CommonShieldRules.GetWieldedShields(cr)
+                                .Where(shield => shield.GetShieldProperties() is not null)
+                                .ToList()
+                            is not { Count: > 0 } shields)
+                        return oldOutput;
+                    
+                    string shieldHP = $"{{b}}Shield HP{{/b}} {string.Join(", ",
+                        shields
+                            .Select((Item Shield, CommonShieldRules.ShieldProperties Properties) (shield) =>
+                                (shield, shield.GetShieldProperties()!))
+                            .Select(pair =>
+                                $"{pair.Shield.Illustration.IllustrationAsIconString}{pair.Properties.HP}/{pair.Properties.MaxHP}"))}";
+                    return shieldHP.AddIfNotNull(null, "\n".AddIfNotNull(null, oldOutput));
+                });
+        }
     }
 
     public static void AddHPTracking()
@@ -573,102 +552,13 @@ public static class OldShields
         {
             if (!item.HasTrait(Trait.Shield))
                 return item;
+            if (item.GetShieldProperties() is not null)
+                return item;
 
-            // Cache the original state check so that this can be added on top.
-            var cached = item.StateCheckWhenWielded;
-            
-            // Add a new state check.
-            item.StateCheckWhenWielded = (cr, shield) =>
-            {
-                // Call the original
-                cached?.Invoke(cr, shield);
-
-                // Add the HP-tracking properties
-                // (this is a TryAdd underneath)
-                shield.AddShieldProperties(GetShieldMaxHP(shield));
-                CommonShieldRules.ShieldProperties? shieldProps = shield.GetShieldProperties();
-                
-                // If successfully created, apply Shield Ally.
-                shieldProps?.IsShieldAlly = cr.HasEffect(QEffectId.ShieldAlly);
-
-                // If successfully created, and broken,
-                if (shieldProps?.HP is <= 0
-                    // and this feature isn't disabled,
-                    && !PlayerProfile.Instance.IsBooleanOptionEnabled(
-                        ModData.BooleanOptions.ShieldsDontTakeDamage))
-                    // Apply broken effect
-                    cr.AddQEffect(CommonShieldRules.BrokenShield(shield));
-            };
+            item.AddShieldProperties(CommonShieldRules.GetShieldMaxHP(item));
 
             return item;
         });
-    }
-
-    public static int GetShieldMaxHP(Item shield, Creature? wielder = null)
-    {
-        // Base max.
-        // For simplicity, a shield's max HP is its BT.
-        int maxHP = 0;
-        switch (shield.MainTrait)
-        {
-            case Trait.WoodenShield:
-                maxHP = 6; // 12
-                break;
-            case Trait.SteelShield:
-                maxHP = 10; // 20
-                if (shield.ItemName == ItemName.ClockworkShield)
-                    maxHP = 45; // 90 (45)
-                else if (shield.ItemName == ItemName.ClockworkShieldGreater)
-                    maxHP = 65; // 130 (65)
-                break;
-            case Trait.TowerShield:
-                maxHP = 10; // 20
-                break;
-            default:
-                if (shield.MainTrait == ModData.Traits.Buckler)
-                    maxHP = 3; // 6
-                else if (shield.MainTrait == ModData.Traits.FortressShield)
-                    maxHP = 12; // 24
-                else if (shield.MainTrait == ModData.Traits.MeteorShield)
-                    maxHP = 8; // 16
-                else if (shield.MainTrait == ModData.Traits.HeavyRondache)
-                    maxHP = 12; // 24
-                else if (shield.MainTrait == ModData.Traits.CastersTarge)
-                    maxHP = 6; // 12
-                break;
-        }
-        
-        // Bonus max.
-        // Amount is based on how many points it takes to raise a Steel Shield
-        // up to an equivalent Sturdy Shield value. The cap is what a Fortress
-        // Shield with this plating would equal (12 + the bonus), if its base
-        // maxHP wasn't already higher (due to being a specific shield).
-        if (shield.ItemName == ItemName.SturdyShield8
-            || shield.Runes.Any(rune =>
-                rune.ItemName == ModData.ItemNames.SturdyShieldPlatingMinor)) // Lv4 (Minor)
-            maxHP = Math.Min(maxHP + 22, Math.Max(12 + 22, maxHP)); // 64 (32)
-        else if (shield.ItemName == ItemName.SturdyShield10
-                 || shield.Runes.Any(rune =>
-                     rune.ItemName == ModData.ItemNames.SturdyShieldPlatingLesser)) // Lv7 (Lesser)
-            maxHP = Math.Min(maxHP + 30, Math.Max(12 + 30, maxHP)); // 80 (40)
-        else if (shield.ItemName == ItemName.SturdyShield13
-                 || shield.Runes.Any(rune =>
-                     rune.ItemName == ModData.ItemNames.SturdyShieldPlatingModerate)) // Lv10 (Moderate)
-            maxHP = Math.Min(maxHP + 42, Math.Max(12 + 42, maxHP)); // 104 (52)
-        else if (shield.ItemName == ItemName.SturdyShield15
-                 || shield.Runes.Any(rune =>
-                     rune.ItemName == ModData.ItemNames.SturdyShieldPlatingGreater)) // Lv13 (Greater)
-            maxHP = Math.Min(maxHP + 50, Math.Max(12 + 50, maxHP)); // 120 (60)
-        else if (shield.ItemName == ItemName.SturdyShield17
-                 || shield.Runes.Any(rune =>
-                     rune.ItemName == ModData.ItemNames.SturdyShieldPlatingMajor)) // Lv16 (Major)
-            maxHP = Math.Min(maxHP + 58, Math.Max(12 + 58, maxHP)); // 136 (68)
-        else if (shield.ItemName == ItemName.SturdyShield20
-                 || shield.Runes.Any(rune =>
-                     rune.ItemName == ModData.ItemNames.SturdyShieldPlatingSupreme)) // Lv19 (Supreme)
-            maxHP = Math.Min(maxHP + 70, Math.Max(12 + 70, maxHP)); // 160 (80)
-
-        return maxHP;
     }
 
     public static Item ShieldAlterations(Item item)

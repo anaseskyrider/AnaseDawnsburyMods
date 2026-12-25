@@ -1,4 +1,4 @@
-3163146733
-3710730920
-3508129973
-3577287156
+3163146733 // DawnniExpanded
+3710730920 // Lores and Weaknesses
+3508129973 // Deployable Familiars
+3577287156 // Spirit Damage

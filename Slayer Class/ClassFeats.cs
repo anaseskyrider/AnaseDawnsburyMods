@@ -15,6 +15,7 @@ using Dawnsbury.Core.Coroutines.Options;
 using Dawnsbury.Core.Coroutines.Options.Reactive;
 using Dawnsbury.Core.Creatures;
 using Dawnsbury.Core.Creatures.Parts;
+using Dawnsbury.Core.Intelligence;
 using Dawnsbury.Core.Mechanics;
 using Dawnsbury.Core.Mechanics.Core;
 using Dawnsbury.Core.Mechanics.Enumerations;
@@ -63,7 +64,7 @@ public static class ClassFeats
         yield return new TrueFeat(
                 ModData.FeatNames.Bloodscent, 1,
                 "With a glance, you can judge how close your target is to falling.",
-                $"The {RecallWeakness.GetActionLink()} action gains the {ModData.Tooltips.Relentless("relentless")} trait for you. You can also use Recall Weakness as a {{icon:FreeAction}} free action if the target is your quarry or is taking persistent bleed damage.",
+                $"The {RecallWeakness.GetActionLink()} action gains the {ModData.Tooltips.Relentless("relentless")} trait for you. You can also use Recall Weakness as a {{icon:FreeAction}}free action if the target is your quarry or is taking persistent bleed damage.",
                 [ModData.Traits.Slayer])
             .WithPermanentQEffect(
                 "Recall Weakness is relentless, and can be used as a free action against your quarry or bleeding targets.",
@@ -206,6 +207,7 @@ public static class ClassFeats
                         }
                     };
                 })
+            .WithPrerequisiteSignatureTool(ToolId.ConsecratedPanoply, true)
             .WithInappropriateBecauseOfBadInventory((values, inventory) =>
                 FeatInventoryRequirements.RequiresOne(
                     inventory,
@@ -351,9 +353,7 @@ public static class ClassFeats
                 // "SlayerClass.HuntingTool.PairedBloodseeker"
                 ModData.FeatNames.PairedBloodseeker = feat.FeatName;
             })
-            .WithPrerequisite(
-                values => HuntingToolsTag.GetTool(values, ToolId.BloodseekingBlade) is not null,
-                "You must know the bloodseeking blade signature tool.")
+            .WithPrerequisiteSignatureTool(ToolId.BloodseekingBlade, false)
             .WithInappropriateBecauseOfBadInventory((_, inventory) => FeatInventoryRequirements.RequiresOne(
                 inventory,
                 item =>
@@ -371,9 +371,7 @@ public static class ClassFeats
                 Your bloodseeking blade signature tool can be an advanced weapon, in addition to simple or martial, and you treat any advanced weapon you've designated as your signature tool as if it were a martial weapon for the purposes of proficiency.
                 """,
                 [ModData.Traits.Slayer])
-            .WithPrerequisite(
-                values => HuntingToolsTag.GetTool(values, ToolId.BloodseekingBlade) is not null,
-                "You must know the bloodseeking blade signature tool.")
+            .WithPrerequisiteSignatureTool(ToolId.BloodseekingBlade, false)
             .WithOnSheet(values =>
             {
                 values.Proficiencies.Autoupgrade(
@@ -749,7 +747,7 @@ public static class ClassFeats
                                 IllustrationName.DeflectCriticalHit,
                                 IllustrationName.Shortsword),
                             "Blood for Blood",
-                            [ModData.ModTrait, Trait.Flourish, ModData.Traits.Slayer, Trait.Basic],
+                            [ModData.ModTrait, Trait.Flourish, ModData.Traits.Slayer],
                             null!,
                             Target.Self())
                         .WithDescription(
@@ -779,6 +777,16 @@ public static class ClassFeats
                             {
                                 action.RevertRequested = true;
                             }
+                        })
+                        .WithGoodness((tar, a, _) =>
+                        {
+                            if (a.TemporaryHP >= levelTemp)
+                                return AIConstants.BASICALLY_NEVER;
+                            if (a.PrimaryWeaponIncludingRanged is not { } weapon)
+                                return AIConstants.NEVER;
+                            return 
+                                (a.CreateStrike(weapon).TrueDamageFormula?.ExpectedValueMinimumOne ?? 1)
+                                + levelTemp;
                         });
 
                     return new ActionPossibility(bloodReply);
@@ -786,13 +794,14 @@ public static class ClassFeats
             });
         
         // Blood Rush
+        // DOC: Buffed from tabletop. "Have a quarry" instead of "Can see your quarry".
         yield return new TrueFeat(
                 ModData.FeatNames.BloodRush, 4,
                 "The adrenaline of entering combat with your target pushes you forward.",
                 $$"""
-                {b}Trigger{/b} You roll initiative and have a quarry.
+                {b}Trigger{/b} You roll initiative and have a {{ModData.FeatNames.MarkQuarry.ToLink("marked quarry")}}.
 
-                You go {{onTheHunt.ToLink("On the Hunt")}} as a free action.
+                You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
                 """,
                 [ModData.Traits.Slayer])
             .WithActionCost(0)
@@ -802,55 +811,27 @@ public static class ClassFeats
                 {
                     qfFeat.StartOfCombatReaction = qfThis =>
                     {
-                        Feat bloodRush = AllFeats.GetFeatByFeatName(ModData.FeatNames.BloodRush);
-                        CombatAction rushAct = new CombatAction(
-                                qfThis.Owner,
-                                IllustrationName.Rage,
-                                "Blood Rush",
-                                [ModData.Traits.Slayer],
-                                null!,
-                                Target.Self()
-                                    .WithAdditionalRestriction(self =>
-                                        self.Battle.AllCreatures.Any(cr => Slayer.IsMyQuarry(self, cr))
-                                        ? null
-                                        : "No quarry"))
-                            .WithDescription(bloodRush.FlavorText, bloodRush.RulesText)
-                            .WithActionCost(0)
-                            .WithEffectOnSelf(async self =>
-                                await Slayer.GoOnTheHunt(self, true));
+                        if (!qfThis.Owner.Battle.AllCreatures.Any(cr =>
+                                Slayer.IsMyQuarry(qfThis.Owner, cr)))
+                            return null;
 
-                        ReactionOption rushReact = ReactionOption.CreateFromCombatActionCustom(
-                            rushAct,
-                            "Go On the Hunt as a {icon:FreeAction} free action.",
-                            async () => await qfThis.Owner.Battle.GameLoop.FullCast(rushAct));
-                        rushReact.Caption += " {icon:FreeAction}"; // BUG: Doesn't seem to work
-                        
-                        return ((SelfTarget) rushAct.Target).CanBeginToUse(qfThis.Owner)
-                            ? (ReactionOptions) rushReact
-                            : null;
+                        ReactionOption? reactOpt = Slayer.AskToGoOnTheHuntReaction(
+                            qfThis.Owner,
+                            IllustrationName.Rage,
+                            "Blood Rush",
+                            "The adrenaline of entering combat with your target pushes you forward.",
+                            $$"""
+                              {b}Trigger{/b} You roll initiative and have a {{ModData.FeatNames.MarkQuarry.ToLink("marked quarry")}}.
+
+                              You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
+                              """,
+                            true,
+                            "You rolled initiative and have a marked quarry");
+
+                        if (reactOpt is null)
+                            return null;
+                        return reactOpt;
                     };
-                    /*qfFeat.StartOfCombatAfterInitiativeOrderIsSetUp = async qfThis =>
-                    {
-                        if (qfThis.Owner.Battle.AllCreatures.All(cr => !Slayer.IsMyQuarry(qfThis.Owner, cr)))
-                            return;
-                        
-                        Feat bloodRush = AllFeats.GetFeatByFeatName(ModData.FeatNames.BloodRush);
-                        CombatAction rushAct = new CombatAction(
-                                qfThis.Owner,
-                                IllustrationName.Rage,
-                                "Blood Rush",
-                                [ModData.Traits.Slayer],
-                                null!,
-                                Target.Self())
-                            .WithDescription(
-                                bloodRush.FlavorText,
-                                bloodRush.RulesText)
-                            .WithActionCost(0)
-                            .WithEffectOnSelf(async self =>
-                                await Slayer.GoOnTheHunt(self, true));
-
-                        await qfThis.Owner.Battle.GameLoop.FullCast(rushAct);
-                    };*/
                 });
         
         // Cure-all
@@ -862,9 +843,7 @@ public static class ClassFeats
                 // clubs, darts, or shortswords.
                 $"When you use {{b}}Hunting Spike {{icon:Action}}{{/b}}, you can draw and Strike with spikes that function as {ItemName.Club.ToLink("clubs")} or {ItemName.Shortsword.ToLink("shortswords")}, rather than {ItemName.Dagger.ToLink("daggers")}.",
                 [ModData.Traits.Slayer])
-            .WithPrerequisite(
-                values => HuntingToolsTag.GetTool(values, ToolId.ConsecratedPanoply) is not null,
-                "You must know the consecrated panoply signature tool.")
+            .WithPrerequisiteSignatureTool(ToolId.ConsecratedPanoply, false)
             .WithPermanentQEffect(
                 "Your hunting spikes can also be clubs or shortswords.",
                 _ => {});
@@ -884,97 +863,97 @@ public static class ClassFeats
                 """,
                 [Trait.Flourish, ModData.Traits.Slayer])
             .WithActionCost(1)
-            .WithPermanentQEffect(
-                null,
-                qfFeat =>
+            .WithPermanentQEffect(qfFeat =>
+            {
+                qfFeat.AddToOffenseBlock = qfThis =>
+                    qfThis.Name!.WithTag("b") + $" [flourish] (After reducing a creature to 0 HP this turn) Gain {(qfThis.Owner.Level / 2).WithColor("Blue")} temp HP, and Interact to swap or reload a weapon.";
+                qfFeat.AfterYouDealDamage = async (self, action, target) =>
                 {
-                    qfFeat.AfterYouDealDamage = async (self, action, target) =>
-                    {
-                        if (target.HP > 0)
-                            return;
-                        qfFeat.UsedThisTurn = true;
-                    };
-                    qfFeat.ProvideContextualAction = qfThis =>
-                    {
-                        if (!qfThis.UsedThisTurn
-                            || qfThis.Owner.Battle.CreatureControllingInitiative != qfThis.Owner)
-                            return null;
+                    if (target.HP > 0)
+                        return;
+                    qfFeat.UsedThisTurn = true;
+                };
+                qfFeat.ProvideContextualAction = qfThis =>
+                {
+                    if (!qfThis.UsedThisTurn
+                        || qfThis.Owner.Battle.CreatureControllingInitiative != qfThis.Owner)
+                        return null;
 
-                        int tempGain = qfThis.Owner.Level / 2;
+                    int tempGain = qfThis.Owner.Level / 2;
 
-                        CombatAction ff = new CombatAction(
-                                qfThis.Owner,
-                                new SideBySideIllustration(
-                                    IllustrationName.Swipe,
-                                    IllustrationName.Heal),
-                                "Final Flourish",
-                                [ModData.ModTrait, Trait.Flourish, ModData.Traits.Slayer],
-                                null!,
-                                Target.Self())
-                            .WithDescription(
-                                "With a showy flourish, you flick blood off your blade or rearm your weapon, invigorating yourself.",
-                                $$"""
-                                {b}Requirements{/b} You reduced a creature to 0 Hit Points this turn.
+                    CombatAction ff = new CombatAction(
+                            qfThis.Owner,
+                            new SideBySideIllustration(
+                                IllustrationName.Swipe,
+                                IllustrationName.Heal),
+                            "Final Flourish",
+                            [ModData.ModTrait, Trait.Flourish, ModData.Traits.Slayer],
+                            null!,
+                            Target.Self())
+                        .WithDescription(
+                            "With a showy flourish, you flick blood off your blade or rearm your weapon, invigorating yourself.",
+                            $$"""
+                            {b}Requirements{/b} You reduced a creature to 0 Hit Points this turn.
 
-                                You gain {Blue}{{tempGain}}{/Blue} temporary Hit Points. You can Interact to swap weapons or reload a weapon you're wielding.
-                                """)
-                            .WithEffectOnSelf(async (action, self) =>
-                            {
-                                self.GainTemporaryHP(tempGain);
-                                
-                                // Work-around for the added restriction on Replace actions that precalculates the action cost.
-                                QEffect tempFix = new QEffect() { Name = "TEMPORARY", Id = QEffectId.Valet };
-                                self.AddQEffect(tempFix);
-                                
-                                Possibilities poss = Possibilities
-                                    .Create(self)
-                                    // Keep only reloads and the inventory
-                                    .FilterAnyPossibility2(poss =>
-                                    {
-                                        if (poss is ActionPossibility { CombatAction.ActionId: ActionId.Reload })
-                                            return true;
-                                        if (poss is SubmenuPossibility { } menu)
-                                        {
-                                            if (menu.Caption is "Both hands" or "Left hand"
-                                                && self.HeldItems.Count != 0
-                                                && self.HeldItems[0].HasTrait(Trait.Weapon))
-                                                return true;
-                                            if (menu.Caption is "Right hand"
-                                                && self.HeldItems.Count > 1
-                                                && self.HeldItems[1].HasTrait(Trait.Weapon))
-                                                return true;
-                                        }
-                                        return false;
-                                    })
-                                    // Keep only reloads and swaps
-                                    .Filter(ap =>
-                                        (ap.CombatAction.Item?.HasTrait(Trait.Weapon) ?? false)
-                                        && ap.CombatAction.ActionId is ActionId.Reload or ActionId.ReplaceItemInHand);
-                                poss.CannotPass = false;
-                                poss.Sections.Add(new PossibilitySection("Pass")
+                            You gain {Blue}{{tempGain}}{/Blue} temporary Hit Points. You can Interact to swap weapons or reload a weapon you're wielding.
+                            """)
+                        .WithEffectOnSelf(async (action, self) =>
+                        {
+                            self.GainTemporaryHP(tempGain);
+                            
+                            // Work-around for the added restriction on Replace actions that precalculates the action cost.
+                            QEffect tempFix = new QEffect() { Name = "TEMPORARY", Id = QEffectId.Valet };
+                            self.AddQEffect(tempFix);
+                            
+                            Possibilities poss = Possibilities
+                                .Create(self)
+                                // Keep only reloads and the inventory
+                                .FilterAnyPossibility2(poss =>
                                 {
-                                    Possibilities = [new ActionPossibility(CombatAction.CreatePass(self, null))]
-                                });
-            
-                                Creature? active = self.Battle.ActiveCreature;
-                                self.Battle.ActiveCreature = self;
-                                self.Possibilities = poss;
-            
-                                List<Option> actions = await self.Battle.GameLoop.CreateActions(
-                                    self,
-                                    poss,
-                                    null);
-                                self.Battle.GameLoopCallback.AfterActiveCreaturePossibilitiesRegenerated();
-                                await self.Battle.GameLoop.OfferOptions(self, actions, true);
-            
-                                self.Battle.ActiveCreature = active;
-                                
-                                tempFix.ExpiresAt = ExpirationCondition.Immediately;
+                                    if (poss is ActionPossibility { CombatAction.ActionId: ActionId.Reload })
+                                        return true;
+                                    if (poss is SubmenuPossibility { } menu)
+                                    {
+                                        if (menu.Caption is "Both hands" or "Left hand"
+                                            && self.HeldItems.Count != 0
+                                            && self.HeldItems[0].HasTrait(Trait.Weapon))
+                                            return true;
+                                        if (menu.Caption is "Right hand"
+                                            && self.HeldItems.Count > 1
+                                            && self.HeldItems[1].HasTrait(Trait.Weapon))
+                                            return true;
+                                    }
+                                    return false;
+                                })
+                                // Keep only reloads and swaps
+                                .Filter(ap =>
+                                    (ap.CombatAction.Item?.HasTrait(Trait.Weapon) ?? false)
+                                    && ap.CombatAction.ActionId is ActionId.Reload or ActionId.ReplaceItemInHand);
+                            poss.CannotPass = false;
+                            poss.Sections.Add(new PossibilitySection("Pass")
+                            {
+                                Possibilities = [new ActionPossibility(CombatAction.CreatePass(self, null))]
                             });
+        
+                            Creature? active = self.Battle.ActiveCreature;
+                            self.Battle.ActiveCreature = self;
+                            self.Possibilities = poss;
+        
+                            List<Option> actions = await self.Battle.GameLoop.CreateActions(
+                                self,
+                                poss,
+                                null);
+                            self.Battle.GameLoopCallback.AfterActiveCreaturePossibilitiesRegenerated();
+                            await self.Battle.GameLoop.OfferOptions(self, actions, true);
+        
+                            self.Battle.ActiveCreature = active;
+                            
+                            tempFix.ExpiresAt = ExpirationCondition.Immediately;
+                        });
 
-                        return new ActionPossibility(ff);
-                    };
-                });
+                    return new ActionPossibility(ff);
+                };
+            });
         
         // Relentless Counterstrike
         
@@ -1219,8 +1198,8 @@ public static class ClassFeats
                 // "SlayerClass.HuntingTool.SpellSlates"
                 ModData.FeatNames.SpellSlates = feat.FeatName;
             })
-            .WithPrerequisite(values =>
-                values.HasFeat(ModData.FeatNames.SlayersTricks),
+            .WithPrerequisite(
+                ModData.FeatNames.SlayersTricks,
                 "Slayer's Tricks");
         
         // Wall of Will
@@ -1394,9 +1373,9 @@ public static class ClassFeats
                 ModData.FeatNames.DefensiveHunt, 8,
                 "Even in a moment of danger, you turn weakness into opportunity.",
                 $$"""
-                  {b}Trigger{/b} You are critically hit by your quarry.
+                  {b}Trigger{/b} You are critically hit by your {{ModData.FeatNames.MarkQuarry.ToLink("quarry")}}.
 
-                  You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction} free action.
+                  You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
                   """,
                 [ModData.Traits.Slayer])
             .WithActionCost(-2)
@@ -1404,21 +1383,29 @@ public static class ClassFeats
                 "When your quarry critically hits you, go On the Hunt {icon:FreeAction}.",
                 qfFeat =>
                 {
-                    qfFeat.AfterYouAreTargeted = async (qfThis, action) =>
+                    qfFeat.AfterYouAreTargetedReaction = (qfThis, action, result) =>
                     {
-                        if (action.CheckResult == CheckResult.CriticalSuccess
-                            && action.HasTrait(Trait.Attack)
-                            && action.ActiveRollSpecification?.TaggedDetermineBonus.InvolvedSkill is null
-                            && await qfThis.Owner.Battle.AskToUseReaction(
-                                qfThis.Owner,
-                                """
-                                {b}Defensive Hunt{/b} {icon:Reaction}
-                                You've been {Red}critically hit{/Red} by your quarry.
-                                """,
-                                ModData.Illustrations.OnTheHunt,
-                                [ModData.Traits.Slayer],
-                                ["Go On the Hunt {icon:FreeAction}"]) == 0)
-                            await Slayer.GoOnTheHunt(qfThis.Owner, true);
+                        if (result < CheckResult.CriticalSuccess
+                            || !action.HasTrait(Trait.Attack)
+                            || action.ActiveRollSpecification?.TaggedDetermineBonus.InvolvedSkill is not null)
+                            return null;
+                        
+                        ReactionOption? reactOpt = Slayer.AskToGoOnTheHuntReaction(
+                            qfThis.Owner,
+                            null,
+                            "Defensive Hunt",
+                            "Even in a moment of danger, you turn weakness into opportunity.",
+                            $$"""
+                              {b}Trigger{/b} You are critically hit by your {{ModData.FeatNames.MarkQuarry.ToLink("quarry")}}.
+
+                              You go {{onTheHunt.ToLink("On the Hunt")}} as a {icon:FreeAction}free action.
+                              """,
+                            false,
+                            $"Your quarry ({action.Owner.ToColoredBoldedName()}) critically hit you.");
+
+                        if (reactOpt is null)
+                            return null;
+                        return reactOpt;
                     };
                 });
         
@@ -1433,7 +1420,7 @@ public static class ClassFeats
         yield return new TrueFeat(
                 ModData.FeatNames.EagerHunter, 10,
                 "You are so eager to reach your prey that every opening propels you forward.",
-                $"When you go {onTheHunt.ToLink("On the Hunt")}, you can Step toward the nearest enemy as a {{icon:FreeAction}} free action.",
+                $"When you go {onTheHunt.ToLink("On the Hunt")}, you can Step toward the nearest enemy as a {{icon:FreeAction}}free action.",
                 [ModData.Traits.Slayer])
             .WithPermanentQEffect(
                 "You can Step {icon:FreeAction} towards the nearest enemy after you go On the Hunt.",
@@ -1449,15 +1436,22 @@ public static class ClassFeats
                         // and getting their spaces.
                         List<Tile> enemies = qfThis.Owner.Battle.AllCreatures
                             .Where(qfThis.Owner.EnemyOf)
+                            .Where(enemy => enemy.Alive)
                             .GroupBy(qfThis.Owner.DistanceTo)
                             .OrderBy(grp => grp.Key)
                             .First()
                             .SelectMany(cr => cr.Space.Tiles)
                             .Distinct() // Just in case creatures ever share tiles
                             .ToList();
+
+                        if (enemies.Count > 0
+                            && !qfThis.Owner.WouldBeAbleToStride())
+                        {
+                            qfThis.Owner.Battle.Log("Eager Hunter failed: Unable to move.");
+                        }
                         
                         await qfThis.Owner.StrideOrStepAdvancedAsync(
-                            "Choose where to Step that's closer to an enemy as part of Eager Hunter.",
+                            "Choose where to Step that's closer to an enemy, as part of Eager Hunter.",
                             true, null, true, true, false, null, null,
                             stepTo => enemies.Any(enemy =>
                                 stepTo.DistanceTo(enemy) <= qfThis.Owner.DistanceTo(enemy)));
@@ -1468,7 +1462,7 @@ public static class ClassFeats
         yield return new TrueFeat(
                 ModData.FeatNames.EndlessEnmity, 10,
                 "You are always ready to face a creature that harms you or your allies.",
-                "The frequency of Instant Enmity is reduced to once per encounter.",
+                $"The frequency of {ModData.FeatNames.InstantEnmity.ToLink("Instant Enmity")} is increased to once per encounter.",
                 [ModData.Traits.Slayer])
             .WithPrerequisite(
                 ModData.FeatNames.InstantEnmity,
@@ -1478,7 +1472,7 @@ public static class ClassFeats
         yield return new TrueFeat(
                 ModData.FeatNames.EverVigilant, 10,
                 "You can pursue your prey even when distracted.",
-                "You gain an additional reaction each round that can be used only to go On the Hunt.",
+                $"You gain an additional reaction each round that can be used only to go {ModData.FeatNames.OnTheHunt.ToLink("On the Hunt {icon:Reaction}")}.",
                 [ModData.Traits.Slayer])
             .WithPermanentQEffect(
                 "You have an additional reaction each round to go On the Hunt.",
@@ -1574,22 +1568,23 @@ public static class ClassFeats
                             item,
                             RangeKind.Melee,
                             -1)
-                        .WithStrikeNameAndIllustrationChange(
+                        .WithStrikeNameAndIllustrationChange2(
                             "Gouging Strike",
                             IllustrationName.BloodVendetta,
-                            false)
+                            false,
+                            item)
                         .WithExtraTrait(Trait.Flourish)
                         .WithExtraTrait(0, ModData.Traits.Slayer)
                         .WithAdjustTarget<CreatureTarget>(tar => tar
+                            .WithAdditionalConditionOnTargetCreature((_, d) =>
+                                d.WeaknessAndResistance.Immunities.Contains(DamageKind.Bleed)
+                                    ? Usability.NotUsableOnThisCreature("Immune to bleed")
+                                    : Usability.Usable)
                             // Deny action if even a crit can't deal enough to overwrite existing bleed.
                             .WithAdditionalConditionOnTargetCreature((_, d) =>
                                 NewBleedIsBetter(expectedValue*2, d)
                                     ? Usability.Usable
-                                    : Usability.NotUsableOnThisCreature("Crit isn't stronger than existing bleed"))
-                            .WithAdditionalConditionOnTargetCreature((_, d) =>
-                                d.WeaknessAndResistance.Immunities.Contains(DamageKind.Bleed)
-                                    ? Usability.NotUsableOnThisCreature("Immune to bleed")
-                                    : Usability.Usable))
+                                    : Usability.NotUsableOnThisCreature("Crit isn't stronger than existing bleed")))
                         .WithEffectOnEachTarget(async (spell, caster, target, result) =>
                         {
                             if (result < CheckResult.Success)
@@ -1647,7 +1642,7 @@ public static class ClassFeats
                         {
                             ca.WithDescription(StrikeRules.CreateBasicStrikeDescription4(
                                 ca.StrikeModifiers,
-                                additionalSuccessText: $"You also deal 1d{item.WeaponProperties!.DamageDieSize} persistent bleed damage. While bleeding or until the start of your next turn, the target gains weakness 3 to physical damage."));
+                                additionalSuccessText: $"You also deal {damageDice} persistent bleed damage. While bleeding or until the start of your next turn, the target gains weakness 3 to physical damage."));
                         });
 
                     return gouge;
@@ -1836,6 +1831,30 @@ public static class ClassFeats
         // Unbound Hunt
 
         #endregion
+    }
+
+    private static TrueFeat WithPrerequisiteSignatureTool(this TrueFeat feat, ToolId id, bool visualOnly)
+    {
+        if (!visualOnly)
+            feat.WithPrerequisite(
+                values => HuntingToolsTag.GetTool(values, id) is not null,
+                $"You must know the {id.GetNameFromToolId().ToLower()} signature tool.");
+        feat.WithPrerequisiteFeatName(HuntingTools.AllTools
+            .First(tool => tool.Id == id)
+            .FeatName);
+        return feat;
+    }
+
+    private static Feat WithPrerequisiteSignatureTool(this Feat feat, ToolId id, bool visualOnly)
+    {
+        if (!visualOnly)
+            feat.WithPrerequisite(
+                values => HuntingToolsTag.GetTool(values, id) is not null,
+                $"You must know the {id.GetNameFromToolId().ToLower()} signature tool.");
+        feat.WithPrerequisiteFeatName(HuntingTools.AllTools
+            .First(tool => tool.Id == id)
+            .FeatName);
+        return feat;
     }
 
     public static bool IsSlayerSpell(CombatAction action)
