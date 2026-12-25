@@ -22,6 +22,7 @@ using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
 using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
+using Dawnsbury.Core.Roller;
 using Dawnsbury.Core.Tiles;
 using Dawnsbury.Display;
 using Dawnsbury.Display.Illustrations;
@@ -787,6 +788,24 @@ public static class Werecreature
         // Lv6: Feeding Frenzy
 
         // Lv6: Pack Attack
+        yield return new TrueFeat(
+                ModData.FeatNames.PackAttack, 6,
+                "You have mastered techniques for hunting alongside your pack.",
+                "Your Strikes deal an additional 1d4 precision damage to creatures within reach of at least two of your allies.",
+                [])
+            .WithAvailableAsArchetypeFeat(Trait.Werecreature)
+            .WithWereShapePrerequisite("Werewolf")
+            .WithPermanentQEffect(qfFeat =>
+            {
+                qfFeat.AddToOffenseBlock = qfThis =>
+                    qfThis.Name!.WithTag("b") + " Your Strikes deal +1d4 precision damage to enemies within reach of 2+ allies.";
+
+                qfFeat.YourStrikeMayDealPrecisionDamage = (qfThis, action, target) =>
+                    qfThis.Owner.Battle.AllCreatures
+                        .Where(qfThis.Owner.FriendOfAndNotSelf)
+                        .Count(friend => friend.DistanceTo(target) <= friend.Space.ActualReach)
+                    < 2 ? null : DiceFormula.FromText("1d4", "Pack Attack");
+            });
 
         // Lv6: Plague Rat
 
