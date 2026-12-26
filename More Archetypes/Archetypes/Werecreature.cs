@@ -897,7 +897,6 @@ public static class Werecreature
         // Maybe useful just for extending feral sense, if that's made to do anything
         
         // Lv10: Dire Growth
-        // PETR: At level 10 with Dire Growth, due to the lack of size category mechanics, call out wererat specifically.
         yield return new TrueFeat(
                 ModData.FeatNames.DireGrowth, 10,
                 "You transform into a primal reflection of your animal shape.",
@@ -1064,7 +1063,33 @@ public static class Werecreature
         // Lv14: Rapid Hybridization
         
         // Lv14: Scarred Hide
-        
+        yield return new TrueFeat(
+                ModData.FeatNames.ScarredHide, 14,
+                "Your hide is an impenetrable mass of scars, accrued over countless bloody conflicts.",
+                "When in your hybrid or animal shape, you gain resistance to non-silver slashing damage equal to half your level.",
+                [])
+            .WithAvailableAsArchetypeFeat(Trait.Werecreature)
+            .WithPermanentQEffect(qfFeat =>
+            {
+                int resistAmount = qfFeat.Owner.Level / 2;
+                
+                qfFeat.AddToDefenseBlock = qfThis =>
+                    IsInWereShape(qfThis.Owner) ? null : (qfThis.Name!.WithTag("b") + $" While in any werecreature shape, you gain {(resistAmount).WithColor("Blue")} resistance to non-silver slashing damage.");
+
+                qfFeat.StateCheck = qfThis =>
+                {
+                    if (!IsInWereShape(qfThis.Owner))
+                        return;
+                    qfThis.Owner.WeaknessAndResistance.AddSpecialResistance(
+                        "slashing",
+                        (action, kind) =>
+                            kind == DamageKind.Slashing
+                            && action?.HasTrait(Trait.Silver) is false or null,
+                        resistAmount,
+                        "silver");
+                };
+            });
+
         // Lv16: Force of Nature
     }
     
