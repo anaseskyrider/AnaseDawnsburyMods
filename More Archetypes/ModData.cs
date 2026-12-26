@@ -745,46 +745,55 @@ public static class ModData
         /// <summary>
         /// Assassin archetype
         /// </summary>
-        public static readonly Trait Assassin = ModManager.RegisterTrait("Assassin", new TraitProperties("Assassin", true));
+        public static readonly Trait Assassin = ModManager.RegisterTrait("Assassin",
+            new TraitProperties("Assassin", true));
         
         /// <summary>
         /// Bastion archetype
         /// </summary>
-        public static readonly Trait Bastion = ModManager.RegisterTrait("Bastion", new TraitProperties("Bastion", true));
+        public static readonly Trait Bastion = ModManager.RegisterTrait("Bastion",
+            new TraitProperties("Bastion", true));
         
         /// <summary>
         /// Blessed One archetype
         /// </summary>
-        public static readonly Trait BlessedOne = ModManager.RegisterTrait("BlessedOne", new TraitProperties("Blessed One", true));
+        public static readonly Trait BlessedOne = ModManager.RegisterTrait("BlessedOne",
+            new TraitProperties("Blessed One", true));
 
         /// <summary>
         /// A generic Feat that is a Mercy suboption.
         /// </summary>
-        public static readonly Trait MercyOption = ModManager.RegisterTrait("MercyOption");
+        public static readonly Trait MercyOption = ModManager.RegisterTrait("MercyOption",
+            new TraitProperties("Mercy Option", false));
         
         /// <summary>
         /// Dual-Weapon Warrior archetype
         /// </summary>
-        public static readonly Trait DualWeaponWarrior = ModManager.RegisterTrait("DualWeaponWarrior", new TraitProperties("Dual-Weapon Warrior", true));
+        public static readonly Trait DualWeaponWarrior = ModManager.RegisterTrait("DualWeaponWarrior",
+            new TraitProperties("Dual-Weapon Warrior", true));
         
         /// <summary>
         /// Familiar Master archetype
         /// </summary>
-        public static readonly Trait FamiliarMaster = ModManager.RegisterTrait("FamiliarMaster", new TraitProperties("Familiar Master", true));
+        public static readonly Trait FamiliarMaster = ModManager.RegisterTrait("FamiliarMaster",
+            new TraitProperties("Familiar Master", true));
         
         /// <summary>
         /// Marshal archetype
         /// </summary>
-        public static readonly Trait Marshal = ModManager.RegisterTrait("Marshal", new TraitProperties("Marshal", true));
+        public static readonly Trait Marshal = ModManager.RegisterTrait("Marshal",
+            new TraitProperties("Marshal", true));
         
         /// <summary>
         /// Mauler archetype
         /// </summary>
-        public static readonly Trait Mauler = ModManager.RegisterTrait("Mauler", new TraitProperties("Mauler", true));
+        public static readonly Trait Mauler = ModManager.RegisterTrait("Mauler",
+            new TraitProperties("Mauler", true));
         
         /// <summary>
         /// Scout archetype
         /// </summary>
-        public static readonly Trait Scout = ModManager.RegisterTrait("Scout", new TraitProperties("Scout", true));
+        public static readonly Trait Scout = ModManager.RegisterTrait("Scout",
+            new TraitProperties("Scout", true));
     }
 }

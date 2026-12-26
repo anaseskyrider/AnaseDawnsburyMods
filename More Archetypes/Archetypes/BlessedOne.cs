@@ -219,8 +219,8 @@ public static class BlessedOne
             });
         
         // Lv4: Mercy
-        yield return new TrueFeat(
-                ModData.FeatNames.Mercy, 4,
+        Feat mercy = new TrueFeat(
+                ModData.FeatNames.Mercy, 4, 
                 "Your touch soothes the body or mind.",
                 $$"""
                 You can cast {{ChampionFocusSpells.LayOnHands.ToLink("lay on hands", Trait.Champion, null)}} targeting a living creature using 2 actions instead of 1. If you do, you can attempt to counteract one condition of your choice affecting the target. When you select this feat, choose an option which determines the conditions you can counteract.
@@ -229,12 +229,6 @@ public static class BlessedOne
                 """,
                 [Trait.Champion],
                 CreateMercyOptions())
-            {
-                // Uses custom Special message instead of generic one.
-                #pragma warning disable CS0612 // Type or member is obsolete
-                CanSelectMultipleTimes = true,
-                #pragma warning restore CS0612 // Type or member is obsolete
-            }
             .WithPrerequisite(
                 values => values.FocusSpells.Any(kvp =>
                     kvp.Value.Spells.Any(spell =>
@@ -267,8 +261,6 @@ public static class BlessedOne
                         }
                         return ids;
                     })
-                    // TODO: Remove Grappled when changes from other TODOs are made.
-                    .Where(effect => effect is not QEffectId.Grappled)
                     .Distinct()
                     .Select(effect => effect.ToStringOrTechnical().ToLower())
                     .ToList();
@@ -284,6 +276,8 @@ public static class BlessedOne
                     "Mercy",
                     "You can cast {i}lay on hands{/i} as {icon:TwoActions} 2 actions to also counteract the " + S.ConstructOrList(conditions, "and") + " conditions."));
             });
+        mercy.CanSelectMultipleTimes = true;
+        yield return mercy;
         
         // Lv6: Mercy for Blessed One
         TrueFeat mercyForBlessedOne = ArchetypeFeats.SafelyDuplicateFeatAsArchetypeFeat(
@@ -308,7 +302,7 @@ public static class BlessedOne
 
         // Lv.10: Greater Mercy for Blessed One
         TrueFeat gMercyForBlessedOne = ArchetypeFeats.SafelyDuplicateFeatAsArchetypeFeat(
-            ModData.FeatNames.GreaterMercy, ModData.Traits.BlessedOne, 6);
+            ModData.FeatNames.GreaterMercy, ModData.Traits.BlessedOne, 10);
         ModData.FeatNames.GreaterMercyForBlessedOne = gMercyForBlessedOne.FeatName;
         yield return gMercyForBlessedOne;
 
@@ -347,8 +341,7 @@ public static class BlessedOne
         if (MercyOption(
                 "Grace",
                 IllustrationName.FreedomOfMovement,
-                // TODO: Remove Grappled, target it indirectly. See TODO in GetMercyOptions().
-                [QEffectId.Clumsy, QEffectId.Grabbed, QEffectId.Grappled, QEffectId.Paralyzed],
+                [QEffectId.Clumsy, QEffectId.Grabbed, QEffectId.Paralyzed],
                 [QEffectId.Immobilized, QEffectId.Restrained, QEffectId.Slowed],
                 [QEffectId.Petrified],
                 [QEffectId.Stunned])
@@ -405,8 +398,8 @@ public static class BlessedOne
                     technicalName,
                     humanizedName),
                 null,
-                $"You can use {ModData.FeatNames.Mercy.ToLink("Mercy")} to counteract one of the following conditions:\n{conditionsList}.",
-                [ModData.Traits.MercyOption],
+                $"You can use {ModData.FeatNames.Mercy.ToLink("Mercy")} to {{r}}counteract{{/r}} one of the following conditions:\n{conditionsList}.",
+                [ModData.ModTrait, ModData.Traits.MercyOption],
                 null)
             .WithIllustration(emblem)
             .WithPermanentQEffect(null, qfFeat =>
@@ -481,7 +474,7 @@ public static class BlessedOne
                             .WithActionCost(2)
                             .WithDescription(mercy.Description.Replace(
                                 $"If the target is an undead enemy, it takes {S.HeightenedVariable(mercy.SpellLevel, 1)}d6 positive damage (basic Fortitude save mitigates). If it fails the save, it also takes a –2 status penalty to AC for 1 round.",
-                                $"{humanizedName.WithTag("b").WithColor("Blue")} Also attempt to counteract one of the following conditions:\n{conditionsListFinal}."))
+                                $"{humanizedName.WithTag("b").WithColor("Blue")} Also attempt to {{r}}counteract{{/r}} one of the following conditions:\n{conditionsListFinal}."))
                             .WithTargetingTooltip((mercy_2, target, _) =>
                             {
                                 List<QEffect> options = GetMercyOptions(target, finalConditions);
@@ -489,30 +482,31 @@ public static class BlessedOne
                                 List<string> chances = options
                                     .Select(qf =>
                                     {
-                                        CombatAction sourceAction = qf.SourceAction!;
+                                        CombatAction? sourceAction = FindSourceAction(qf);
 
-                                        SavingThrow? savingThrow = sourceAction.SavingThrow;
-                                        int flatDC = savingThrow == null
-                                            ? sourceAction.SpellcastingSource?.GetSpellSaveDC(sourceAction)
-                                              ?? sourceAction.Owner.ClassOrSpellDC()
-                                            : savingThrow.DC(sourceAction.Owner);
+                                        SavingThrow? savingThrow = sourceAction?.SavingThrow;
+                                        int? flatDC = savingThrow == null
+                                            ? sourceAction?.SpellcastingSource?.GetSpellSaveDC(sourceAction)
+                                              ?? sourceAction?.Owner.ClassOrSpellDC()
+                                            : savingThrow.DC(qf.Owner);
 
                                         CombatAction counteract = new CombatAction(
                                                 mercy_2.Owner,
                                                 IllustrationName.SpellImmunity,
                                                 mercy_2.Name,
-                                                mercy_2.Traits.ToArray(),
+                                                [.. mercy_2.Traits, Trait.AttackDoesNotTargetAC, Trait.AttackDoesNotIncreaseMultipleAttackPenalty],
                                                 mercy_2.Description,
                                                 Target.Self())
                                             .WithSpellcastingSource(mercy_2.SpellcastingSource)
                                             .WithActiveRollSpecification(new ActiveRollSpecification(
                                                 TaggedChecks.SpellAttack(),
-                                                Checks.FlatDC(flatDC)));
+                                                Checks.FlatDC(flatDC ?? 0)));
 
                                         return
-                                            $"{(qf.Name ?? "Unknown").WithTag("b")}\n{CombatActionExecution.BreakdownAttackForTooltip(
-                                                    counteract, sourceAction.Owner)
-                                                .TooltipDescription}";
+                                            $"""
+                                             {(qf.Name ?? "Unknown").WithTag("b")}
+                                             {CombatActionExecution.BreakdownAttackForTooltip(counteract, qf.Owner).TooltipDescription}
+                                             """;
                                     })
                                     .ToList();
 
@@ -529,8 +523,13 @@ public static class BlessedOne
 
                                 List<(QEffect Condition, int Chance)> options =
                                     GetMercyOptions(target, finalConditions)
-                                    .Select(qf =>
-                                        (qf, Counteracting.DetermineSuccessChance(action, qf.SourceAction!, TaggedChecks.SpellAttack())))
+                                    .Where(qf => FindSourceAction(qf) is not null)
+                                    .Select(qf => (
+                                        qf,
+                                        Counteracting.DetermineSuccessChance(
+                                            action,
+                                            FindSourceAction(qf)!,
+                                            TaggedChecks.SpellAttack())))
                                     .Where(qf => qf.Item2 > 0)
                                     .ToList();
 
@@ -551,7 +550,10 @@ public static class BlessedOne
                                         .Index;
                                     // If pass, return
                                     if (index > (options.Count - 1))
+                                    {
+                                        action.RevertRequested = true;
                                         return;
+                                    }
                                     chosen = options[index].Condition;
                                 }
                                 
@@ -560,13 +562,23 @@ public static class BlessedOne
                                     action.RevertRequested = true;
                                     return;
                                 }
+                                
+                                if (FindSourceAction(chosen) is not { } sourceAction)
+                                {
+                                    action.RevertRequested = true;
+                                    return;
+                                }
 
                                 if (Counteracting.CounteractAndLog(
                                         action,
-                                        chosen.SourceAction!,
+                                        sourceAction,
                                         target,
                                         TaggedChecks.SpellAttack()))
-                                    chosen.ExpiresAt = ExpirationCondition.Immediately;
+                                {
+                                    (FindSuperEffect(chosen) ?? chosen).ExpiresAt = ExpirationCondition.Immediately;
+                                }
+
+                                return;
                             });
                         
                         return mercy;
@@ -578,13 +590,32 @@ public static class BlessedOne
 
         string ListConditions(List<QEffectId> list)
         {
-            return string.Join(
-                "\n",
-                list
-                    .Where(cond => cond is not QEffectId.Grappled)
-                    .Select(cond =>
-                        $"• {{r}}{cond.ToStringOrTechnical().ToLower()}{{/r}}"));
+            return string.Join("\n",
+                list.Select(cond =>
+                    $"• {{r}}{cond.ToStringOrTechnical().ToLower()}{{/r}}"));
         }
+    }
+
+    private static CombatAction? FindSourceAction(QEffect? qf)
+    {
+        if (qf is null)
+            return null;
+        if ((qf.SourceAction ?? FindSourceAction(FindSuperEffect(qf))) is { } foundSourceAction)
+            return foundSourceAction;
+        if ((qf.Source ?? FindSuperEffect(qf)?.Source) is not { } foundSource)
+            return null;
+        return CombatAction.CreateSimple(foundSource, qf.Name ?? qf.Id.ToStringOrTechnical());
+    }
+
+    private static QEffect? FindSuperEffect(QEffect? qf)
+    {
+        if (qf is null)
+            return null;
+        return qf.ExpiresAt
+            is ExpirationCondition.Ephemeral
+            or ExpirationCondition.EphemeralAtEndOfImmediateAction
+            ? FindSuperEffect(qf.Supereffect) 
+            : qf;
     }
 
     public static List<QEffect> GetMercyOptions(Creature target, List<QEffectId> conditions)
@@ -594,24 +625,22 @@ public static class BlessedOne
             .Where(Healable)
             .ToList();
         
-        // TODO: Remove Grappled from Mercy lists, then add in explicit handling for allowing ephemeral grabbed/restrained that deletes grappled. This would need to collaborate with Healable, which immediately denies a QEffect if it's ephemeral.
-        
-        // Don't include grappled if it's actually restrained,
-        // and you can't affect restrained
-        if (options.Any(qf => qf.Id == QEffectId.Restrained)
-            && !conditions.Contains(QEffectId.Restrained))
-            options.RemoveAll(qf =>
-                qf.Id == QEffectId.Grappled);
-        
         return options;
     }
     
     public static bool Healable(QEffect qf)
     {
-        if (qf.ExpiresAt == ExpirationCondition.Ephemeral)
+        if (qf.ExpiresAt
+                is ExpirationCondition.Ephemeral
+                or ExpirationCondition.EphemeralAtEndOfImmediateAction)
+        {
+            if (FindSuperEffect(qf)?.ExpiresAt
+                is not null
+                and not ExpirationCondition.Ephemeral
+                and not ExpirationCondition.EphemeralAtEndOfImmediateAction)
+                return true;
             return false;
-        if (qf.Id is QEffectId.Grabbed or QEffectId.Restrained or QEffectId.Grappled)
-            return true;
+        }
         return qf.SourceAction is not null;
     }
 
