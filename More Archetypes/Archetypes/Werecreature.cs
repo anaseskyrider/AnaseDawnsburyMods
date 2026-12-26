@@ -3,6 +3,7 @@ using Dawnsbury.Auxiliary;
 using Dawnsbury.Core;
 using Dawnsbury.Core.CharacterBuilder;
 using Dawnsbury.Core.CharacterBuilder.Feats;
+using Dawnsbury.Core.CharacterBuilder.FeatsDb.Common;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb.Archetypes;
 using Dawnsbury.Core.CharacterBuilder.Selections;
 using Dawnsbury.Core.CharacterBuilder.Selections.Options;
@@ -892,6 +893,87 @@ public static class Werecreature
                 "You must not have the Terrifying Transformation werecreature feat.");
 
         // Lv8: Terrifying Transformation
+        yield return new TrueFeat(
+                ModData.FeatNames.TerrifyingTransformation, 8,
+                "Your affliction with the curse of the werecreature in life allows your flesh to tear and warp as you transform.",
+                "Attempt Intimidation checks to Demoralize each enemy within 30 feet. This Demoralize loses the auditory trait and gains the visual trait, and you don't take a penalty if a creature doesn't understand your language. Regardless of the results of your checks, each creature is temporarily immune to Terrifying Transformation for 1 minute.",
+                [Trait.Visual])
+            .WithActionCost(1)
+            .WithAvailableAsArchetypeFeat(Trait.Werecreature)
+            .WithPermanentQEffect(qfFeat =>
+            {
+                qfFeat.ProvideSectionIntoSubmenu = (qfThis, menu) =>
+                {
+                    if (menu.SubmenuId != ModData.SubmenuIds.WereShape)
+                        return null;
+                    
+                    Target emTar = ((EmanationTarget)Target.EnemiesOnlyTargetedEmanation(6))
+                        .WithIncludeOnlyIf((tar, target) =>
+                            target.EnemyOf(tar.OwnerAction.Owner)
+                            && !target.QEffects.Any(qf =>
+                                qf.Id == QEffectId.ImmunityToTargeting
+                                && qf.Tag?.Equals(ModData.ActionIds.TerrifyingTransformation) is true))
+                        .WithAdditionalRequirementOnCaster(a =>
+                            a.Battle.AllCreatures.Any(cr =>
+                                cr.EnemyOf(a)
+                                && cr.DistanceTo(a) <= 6
+                                && !cr.QEffects.Any(qf =>
+                                    qf.Id == QEffectId.ImmunityToTargeting
+                                    && qf.Tag?.Equals(ModData.ActionIds.TerrifyingTransformation) is true))
+                                ? Usability.Usable
+                                : Usability.NotUsable("All enemies are immune within range"));
+
+                    PossibilitySection newSect = new PossibilitySection("Terrifying Transformation")
+                    {
+                        Possibilities = [
+                            (ActionPossibility) new CombatAction(
+                                    qfThis.Owner,
+                                    IllustrationName.Demoralize,
+                                    "Terrifying Transformation",
+                                    [ModData.ModTrait, Trait.Visual],
+                                    $$"""
+                                    {i}Your affliction with the curse of the werecreature in life allows your flesh to tear and warp as you transform.{/i}
+
+                                    Attempt Intimidation checks ({{S.SkillBonus(qfThis.Owner, Skill.Intimidation)}}) to Demoralize each enemy within 30 feet. This Demoralize loses the auditory trait and gains the visual trait, and you don't take a penalty if a creature doesn't understand your language. Regardless of the results of your checks, each creature is temporarily immune to Terrifying Transformation for 1 minute.
+                                    """,
+                                    emTar)
+                                .WithActionCost(1)
+                                .WithActionId(ModData.ActionIds.TerrifyingTransformation)
+                                .WithProjectileCone(VfxStyle.BasicProjectileCone(IllustrationName.Demoralize))
+                                .WithSoundEffect(SfxName.Fear)
+                                .WithEffectOnEachTarget(async (action, caster, target, result) =>
+                                {
+                                    target.AddQEffect(QEffect.ImmunityToTargeting(ModData.ActionIds.TerrifyingTransformation, caster));
+                                    
+                                    QEffect glare = new QEffect() { Id = QEffectId.IntimidatingGlare };
+                                    caster.AddQEffect(glare);
+                                    CombatAction demo = CommonCombatActions.Demoralize(caster)
+                                        .WithActionCost(0)
+                                        .WithExtraTrait(Trait.Visual)
+                                        .WithExtraTrait(Trait.DoNotShowOverheadOfActionName)
+                                        .WithProjectileCone(VfxStyle.NoAnimation())
+                                        .WithSoundEffect(null);
+                                    caster.RemoveAllQEffects(qf => qf == glare);
+
+                                    await caster.Battle.GameLoop.FullCast(demo, ChosenTargets.CreateSingleTarget(target));
+                                })
+                        ]
+                    };
+
+                    return newSect;
+                };
+            })
+            .WithPrerequisite(
+                values => !values.HasFeat(ModData.FeatNames.FeralMending),
+                "You must not have the Feral Mending werecreature feat.")
+            .WithRulesBlockForCombatAction(self =>
+            {
+                QEffect glare = new QEffect() { Id = QEffectId.IntimidatingGlare };
+                self.AddQEffect(glare);
+                CombatAction demo = CommonCombatActions.Demoralize(self).WithExtraTrait(Trait.Visual);
+                self.RemoveAllQEffects(qf => qf == glare);
+                return demo;
+            });
 
         // Lv8: You Don't Smell Right
         // Maybe useful just for extending feral sense, if that's made to do anything
