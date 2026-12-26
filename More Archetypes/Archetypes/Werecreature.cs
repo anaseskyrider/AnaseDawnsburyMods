@@ -1059,8 +1059,10 @@ public static class Werecreature
             });
 
         // Lv12: Wings of the Moon
+        // Speeds are already buffed to apply as they do in DD, as a modifier to Striding.
         
         // Lv14: Rapid Hybridization
+        // Niche. Low power effect.
         
         // Lv14: Scarred Hide
         yield return new TrueFeat(
