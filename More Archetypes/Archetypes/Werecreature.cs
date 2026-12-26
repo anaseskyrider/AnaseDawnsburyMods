@@ -50,6 +50,19 @@ public static class Werecreature
 
     public static Dictionary<string, Feat> WereShapesById { get; } = [];
 
+    public static class WereShapeIds
+    {
+        public const string WEREBAT = "Werebat";
+        public const string WEREBEAR = "Werebear";
+        public const string WEREBOAR = "Wereboar";
+        public const string WERECROCODILE = "Werecrocodile";
+        public const string WEREMOOSE = "Weremoose";
+        public const string WERERAT = "Wererat";
+        public const string WERESHARK = "Wereshark";
+        public const string WERETIGER = "Weretiger";
+        public const string WEREWOLF = "Werewolf";
+    }
+
     internal static void Load()
     {
         foreach (Feat ft in LoadShapes())
@@ -91,7 +104,7 @@ public static class Werecreature
     {
         // Werebat: 10 feet, fly 15 feet; Fangs (1d8 piercing); --; When Flying due to the fly speed granted by this form, you must begin and end your movement on a solid surface or immediately fall
         yield return new WereShape(
-                "Werebat",
+                WereShapeIds.WEREBAT,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "bat.png"),
                 null,
@@ -111,7 +124,7 @@ public static class Werecreature
         
         // Werebear: 25 feet; Jaws (1d8 piercing); Claw (1d6 slashing; Agile); --
         yield return new WereShape(
-                "Werebear",
+                WereShapeIds.WEREBEAR,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "bear-face.png"),
                 null,
@@ -135,7 +148,7 @@ public static class Werecreature
         
         // Wereboar: 30 feet; Tusk (1d8 slashing; Sweep); --
         yield return new WereShape(
-                "Wereboar",
+                WereShapeIds.WEREBOAR,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "boar-tusks.png"),
                 null,
@@ -153,7 +166,7 @@ public static class Werecreature
         
         // Werecrocodile: 25 feet, swim 15 feet; Jaws (1d8 piercing; Grapple); You can hold your breath for 2 hours in animal or hybrid shape
         yield return new WereShape(
-                "Werecrocodile",
+                WereShapeIds.WERECROCODILE,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "croc-jaws.png"),
                 null,
@@ -185,7 +198,7 @@ public static class Werecreature
         
         // Weremoose: 25 feet; Antler (1d8 piercing; Shove); --
         yield return new WereShape(
-                "Weremoose",
+                WereShapeIds.WEREMOOSE,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "stag-head.png"),
                 null,
@@ -204,7 +217,7 @@ public static class Werecreature
         
         // Wererat: 25 feet; Jaws (1d6 piercing; Finesse); Claw (1d4 slashing; Agile, Finesse); Your animal shape is Small in size.
         yield return new WereShape(
-                "Wererat",
+                WereShapeIds.WERERAT,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "rat.png"),
                 null,
@@ -230,7 +243,7 @@ public static class Werecreature
         
         // Wereshark: 15 feet, swim 25 feet; Jaws (1d8 piercing; Grapple); Your hybrid shape gains the amphibious trait. In your animal shape, you lose your land Speed and your Swim speed increases to 35 feet, and you gain the aquatic trait.
         yield return new WereShape(
-                "Wereshark",
+                WereShapeIds.WERESHARK,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "shark-fin.png"),
                 null,
@@ -266,7 +279,7 @@ public static class Werecreature
         
         // Weretiger: 25 feet; Jaws (1d8 piercing); Claw (1d6 slashing; Agile); --
         yield return new WereShape(
-                "Weretiger",
+                WereShapeIds.WERETIGER,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "tiger-head.png"),
                 null,
@@ -290,7 +303,7 @@ public static class Werecreature
         
         // Werewolf: 30 feet; Jaws (1d8 piercing; Trip); --
         yield return new WereShape(
-                "Werewolf",
+                WereShapeIds.WEREWOLF,
                 new ModdedIllustration(
                     ModData.Illustrations.MOD_FOLDER + "wolf-head.png"),
                 QuickCustomToken(new ModdedIllustration(
@@ -383,7 +396,7 @@ public static class Werecreature
                 [Trait.Flourish])
             .WithActionCost(2)
             .WithAvailableAsArchetypeFeat(Trait.Werecreature)
-            .WithWereShapePrerequisite("Weremoose")
+            .WithWereShapePrerequisite(WereShapeIds.WEREMOOSE)
             .WithPermanentQEffect(qfFeat =>
             {
                 qfFeat.ProvideMainAction = qfThis =>
@@ -504,7 +517,7 @@ public static class Werecreature
                 [])
             .WithActionCost(2)
             .WithAvailableAsArchetypeFeat(Trait.Werecreature)
-            .WithWereShapePrerequisite("Werebear")
+            .WithWereShapePrerequisite(WereShapeIds.WEREBEAR)
             .WithPermanentQEffect(qfFeat =>
             {
                 qfFeat.AddToOffenseBlock = qfThis =>
@@ -586,7 +599,7 @@ public static class Werecreature
                 [])
             .WithActionCost(1)
             .WithAvailableAsArchetypeFeat(Trait.Werecreature)
-            .WithWereShapePrerequisite("Werecrocodile")
+            .WithWereShapePrerequisite(WereShapeIds.WERECROCODILE)
             .WithPermanentQEffect(qfFeat =>
             {
                 qfFeat.AddToOffenseBlock = qfThis =>
@@ -685,7 +698,7 @@ public static class Werecreature
                 [Trait.Emotion, Trait.Fear, Trait.Mental, Trait.Visual])
             .WithActionCost(1)
             .WithAvailableAsArchetypeFeat(Trait.Werecreature)
-            .WithWereShapePrerequisite("Weretiger")
+            .WithWereShapePrerequisite(WereShapeIds.WERETIGER)
             .WithPermanentQEffect(qfFeat =>
             {
                 qfFeat.AddToOffenseBlock = qfThis =>
@@ -795,7 +808,7 @@ public static class Werecreature
                 "Your Strikes deal an additional 1d4 precision damage to creatures within reach of at least two of your allies.",
                 [])
             .WithAvailableAsArchetypeFeat(Trait.Werecreature)
-            .WithWereShapePrerequisite("Werewolf")
+            .WithWereShapePrerequisite(WereShapeIds.WEREWOLF)
             .WithPermanentQEffect(qfFeat =>
             {
                 qfFeat.AddToOffenseBlock = qfThis =>
