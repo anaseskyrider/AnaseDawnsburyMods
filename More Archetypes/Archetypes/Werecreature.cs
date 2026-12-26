@@ -1043,7 +1043,15 @@ public static class Werecreature
                                             attack.HasTrait(Trait.Melee) || attack.HasTrait(Trait.VersatileMelee)
                                                 ? new Bonus(2, BonusType.Status, "Enlarge")
                                                 : null;
-                                        animalShape.StateCheck += qfForm => qfForm.Owner.AddQEffect(QEffect.Clumsy(1).WithExpirationEphemeral().With(qf => qf.Description += "\n\nThis lasts while you are in your dire animal shape."));
+                                        animalShape.StateCheck += qfForm => qfForm.Owner.AddQEffect(
+                                            QEffect.Clumsy(1)
+                                                .WithExpirationEphemeral()
+                                                .With(qf =>
+                                                {
+                                                    qf.Description +=
+                                                        "\n\nThis lasts while you are in your dire animal shape.";
+                                                    qf.Supereffect = qfForm;
+                                                }));
                                     }
                                     else
                                         caster.Overhead(
