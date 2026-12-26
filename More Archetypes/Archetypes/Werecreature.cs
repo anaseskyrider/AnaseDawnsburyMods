@@ -6,6 +6,7 @@ using Dawnsbury.Core.CharacterBuilder.Feats;
 using Dawnsbury.Core.CharacterBuilder.FeatsDb.TrueFeatDb.Archetypes;
 using Dawnsbury.Core.CharacterBuilder.Selections;
 using Dawnsbury.Core.CharacterBuilder.Selections.Options;
+using Dawnsbury.Core.CharacterBuilder.Spellcasting;
 using Dawnsbury.Core.CombatActions;
 using Dawnsbury.Core.Coroutines.Options;
 using Dawnsbury.Core.Coroutines.Requests;
@@ -17,6 +18,7 @@ using Dawnsbury.Core.Mechanics.Enumerations;
 using Dawnsbury.Core.Mechanics.Rules;
 using Dawnsbury.Core.Mechanics.Squeezing;
 using Dawnsbury.Core.Mechanics.Targeting;
+using Dawnsbury.Core.Mechanics.Targeting.TargetingRequirements;
 using Dawnsbury.Core.Mechanics.Targeting.Targets;
 using Dawnsbury.Core.Mechanics.Treasure;
 using Dawnsbury.Core.Possibilities;
@@ -896,6 +898,86 @@ public static class Werecreature
         
         // Lv10: Dire Growth
         // PETR: At level 10 with Dire Growth, due to the lack of size category mechanics, call out wererat specifically.
+        yield return new TrueFeat(
+                ModData.FeatNames.DireGrowth, 10,
+                "You transform into a primal reflection of your animal shape.",
+                $"If you aren't already in your werecreature animal shape, you {{b}}Change Shape {{icon:FreeAction}}{{/b}} into it. As long as you stay in animal shape, you have the effects of {SpellId.Enlarge.ToLink("enlarge", null, null)}.",
+                [Trait.Primal])
+            .WithActionCost(2)
+            .WithAvailableAsArchetypeFeat(Trait.Werecreature)
+            .WithPermanentQEffect(qfFeat =>
+            {
+                if (WereShapeTag.GetTag(qfFeat.Owner) is not { } wereTag)
+                    return;
+                
+                qfFeat.ProvideSectionIntoSubmenu = (qfThis, possibility) =>
+                {
+                    if (possibility.SubmenuId != ModData.SubmenuIds.WereShape)
+                        return null;
+
+                    PossibilitySection growthSect = new PossibilitySection("Dire Growth")
+                    {
+                        Possibilities = [
+                            (ActionPossibility) new CombatAction(
+                                    qfThis.Owner,
+                                    new DoublePortraitIllustration(
+                                        wereTag.WereShape.AnimalIcon ?? wereTag.WereShape.ActionIcon,
+                                        IllustrationName.Enlarge),
+                                    "Dire Growth",
+                                    [ModData.ModTrait, Trait.Primal],
+                                    $$"""
+                                      {i}You transform into a primal reflection of your animal shape.{/i}
+
+                                      If you aren't already in your werecreature animal shape, you {b}Change Shape {icon:FreeAction}{/b} into it. As long as you stay in animal shape, you have the effects of {{SpellId.Enlarge.ToLink("enlarge", null, null)}}.
+                                      """,
+                                    Target.Self()
+                                        .WithAdditionalRestriction(self =>
+                                            self.Space.Size <= Size.Large ? null : "too-large")
+                                        .WithAdditionalRestriction(self =>
+                                            new TargetNotSqueezingCreatureTargetingRequirement()
+                                                .Satisfied(self, self)
+                                                .UnusableReason)
+                                        .WithAdditionalRestriction(self =>
+                                            GetWereShapeEffect(self, true, false)?.Description?.Contains("Dire Growth") is true
+                                                ? "Already in Dire Animal Shape" : null))
+                                .WithActionCost(2)
+                                .WithEffectOnSelf(async (action, caster) =>
+                                {
+                                    QEffect? animalShape;
+                                    
+                                    if ((animalShape = GetWereShapeEffect(caster, true, false)) is null)
+                                        await caster.Battle.GameLoop.FullCast(
+                                            AnimalShape(caster, wereTag.WereShape)
+                                                .WithActionCost(0));
+
+                                    if ((animalShape = GetWereShapeEffect(caster, true, false)) is null)
+                                        return;
+                                    
+                                    if (await caster.Space.GrowTo(Size.Large))
+                                    {
+                                        animalShape.Name = $"Dire {animalShape.Name}";
+                                        animalShape.Description +=
+                                            "\n\n{b}{Blue}Dire Growth{/Blue}{/b} You gain the effects of {i}{Blue}enlarge{/Blue}{/i} until this shape ends.";
+                                        animalShape.BonusToDamage = (_, attack, _) =>
+                                            attack.HasTrait(Trait.Melee) || attack.HasTrait(Trait.VersatileMelee)
+                                                ? new Bonus(2, BonusType.Status, "Enlarge")
+                                                : null;
+                                        animalShape.StateCheck += qfForm => qfForm.Owner.AddQEffect(QEffect.Clumsy(1).WithExpirationEphemeral().With(qf => qf.Description += "\n\nThis lasts while you are in your dire animal shape."));
+                                    }
+                                    else
+                                        caster.Overhead(
+                                            "nowhere to grow", Color.Red,
+                                            $"{caster.ToColoredBoldedName()} cannot be enlarged because there is no space to fit the creature's enlarged form.");
+                                })
+                        ]
+                    };
+
+                    return growthSect;
+                };
+            })
+            .WithPrerequisite(
+                values => WereShapeTag.GetTag(values)?.WereShape.AnimalShapeSize > Size.Small,
+                "Your werecreature animal shape must not be small.");
         
         // Lv10: Feral Lunge
         
@@ -1287,6 +1369,18 @@ public static class Werecreature
                  && qf.Key is WERECREATURE_SHAPE_ANIMAL)
                 || (allowHybridShape
                 && qf.Key is WERECREATURE_SHAPE_HYBRID))
+            && (specificId is null
+                || (qf.Tag as WereShape)?.Id == specificId));
+    }
+
+    public static QEffect? GetWereShapeEffect(Creature self, bool allowAnimalShape = true, bool allowHybridShape = true, string? specificId = null)
+    {
+        return self.QEffects.FirstOrDefault(qf =>
+            qf.Id == ModData.QEffectIds.WereShape
+            && ((allowAnimalShape
+                 && qf.Key is WERECREATURE_SHAPE_ANIMAL)
+                || (allowHybridShape
+                    && qf.Key is WERECREATURE_SHAPE_HYBRID))
             && (specificId is null
                 || (qf.Tag as WereShape)?.Id == specificId));
     }
