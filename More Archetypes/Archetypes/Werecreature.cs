@@ -976,7 +976,8 @@ public static class Werecreature
             })
             .WithPrerequisite(
                 values => WereShapeTag.GetTag(values)?.WereShape.AnimalShapeSize > Size.Small,
-                "Your werecreature animal shape must not be small.");
+                "Your werecreature animal shape must not be small.")
+            .WithRulesBlockForSpell(SpellId.Enlarge);
         
         // Lv10: Feral Lunge
         
